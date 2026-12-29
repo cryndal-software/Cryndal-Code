@@ -664,7 +664,9 @@ class OpenCodeApi(private val prefs: Prefs) {
         return arr.mapNotNull { aEl ->
             val a = aEl as? JsonObject ?: return@mapNotNull null
             AgentInfo(
-                name = a.str("name") ?: a.str("id") ?: "",
+                // Store the agent id ("build", "plan"), never the display name ("Build", "Plan"):
+                // the server switches agents by id, so sending the display name breaks Build mode.
+                name = a.str("id")?.takeIf { it.isNotBlank() } ?: a.str("name") ?: "",
                 description = a.str("description"),
                 mode = a.str("mode") ?: "primary",
                 hidden = a.bool("hidden") ?: false,

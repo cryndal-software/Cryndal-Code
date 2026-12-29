@@ -97,7 +97,7 @@ fun KimiModelPill(onClick: () -> Unit) {
             .border(1.dp, c.border, CircleShape).tap(scale = 0.97f, onClick = onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt("OpenCode", size = 17.sp, maxLines = 1)   // the model runs through OpenCode, so that's what we say, in any look
+        Txt("Cryndal Code", size = 17.sp, maxLines = 1)
         Spacer(Modifier.width(7.dp))
         Txt(name.removeSuffix(" Free"), Modifier.weight(1f, fill = false), size = 17.sp, color = c.textDim, maxLines = 1)
     }

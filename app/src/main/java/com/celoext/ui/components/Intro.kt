@@ -153,7 +153,7 @@ private fun ClaudeIntro(t: Float) {
                 }
             }
             Spacer(Modifier.height(18.dp))
-            StaggerText("OpenCode", t, 0.6f, 0.86f, 34, Oc.heading, c.text)
+            StaggerText("Cryndal Code", t, 0.6f, 0.86f, 34, Oc.heading, c.text)
         }
     }
 }
@@ -276,7 +276,7 @@ private fun DesktopIntro(t: Float) {
             Spacer(Modifier.height(26.dp))
             val k = seg(t, 0.62f, 0.8f)
             Row(Modifier.graphicsLayer { alpha = k; translationY = (1 - k) * 10.dp.toPx() }, verticalAlignment = Alignment.Bottom) {
-                Text("OpenCode", fontFamily = Oc.heading, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = c.text)
+                Text("Cryndal Code", fontFamily = Oc.heading, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = c.text)
                 Spacer(Modifier.width(8.dp))
                 Text("Desktop", fontFamily = Oc.heading, fontSize = 26.sp, color = c.textDim)
             }
@@ -365,7 +365,7 @@ private fun ChatGptIntro(t: Float) {
             }
             Spacer(Modifier.height(24.dp))
             val k = seg(t, 0.72f, 0.88f)
-            Text("OpenCode", Modifier.graphicsLayer { alpha = k; translationY = (1 - k) * 8.dp.toPx() }, fontFamily = Oc.heading, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = c.text)
+            Text("Cryndal Code", Modifier.graphicsLayer { alpha = k; translationY = (1 - k) * 8.dp.toPx() }, fontFamily = Oc.heading, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = c.text)
         }
     }
 }
@@ -430,7 +430,7 @@ private fun NotebookIntro(t: Float) {
             val write = seg(t, 0.12f, 0.62f)
             Box {
                 Text(
-                    "OpenCode", Modifier.drawWithReveal(write, c.accent),
+                    "Cryndal", Modifier.drawWithReveal(write, c.accent),
                     fontFamily = Oc.heading, fontStyle = FontStyle.Italic, fontSize = 52.sp, color = c.text,
                 )
             }

@@ -42,12 +42,12 @@
                 <data android:scheme="celoagents" android:host="connect" />
                 <data android:scheme="cl0udly" android:host="connect" />
             </intent-filter>
-            <intent-filter android:label="Ask CeloAgents">
+            <intent-filter android:label="Ask Cryndal Code">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
-            <intent-filter android:label="Ask CeloAgents">
+            <intent-filter android:label="Ask Cryndal Code">
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
@@ -60,7 +60,7 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- the official icon: the CeloAgents cloud -->
+        <!-- the official icon -->
         <activity-alias
             android:name=".IconLookCloud"
             android:enabled="true"

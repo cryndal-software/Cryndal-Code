@@ -125,10 +125,10 @@ private fun MessengerHome(code: Boolean, onPick: (String) -> Unit) {
     val c = Oc.c
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(76.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
-            Txt("OC", size = 26.sp, color = Color.White, weight = FontWeight.SemiBold)
+            Txt("CC", size = 26.sp, color = Color.White, weight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(12.dp))
-        Txt("OpenCode", size = 21.sp, weight = FontWeight.SemiBold)
+        Txt("Cryndal Code", size = 21.sp, weight = FontWeight.SemiBold)
         Txt(if (code) "online · ready to code" else "online", size = 14.sp, color = c.link)
         Spacer(Modifier.height(22.dp))
         Column(

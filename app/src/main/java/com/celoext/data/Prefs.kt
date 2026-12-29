@@ -124,7 +124,15 @@ class Prefs(ctx: Context) {
     var providerId by str("model_provider", "")
     var modelId by str("model_id", "")
     var variant by str("model_variant", "")
-    var agent by str("agent", "build")
+    private var agentRaw by str("agent", "build")
+    var agent: String
+        get() = normalizeAgent(agentRaw)
+        set(value) { agentRaw = normalizeAgent(value) }
+    private fun normalizeAgent(v: String): String = when (v.trim().lowercase()) {
+        "build" -> "build"
+        "plan" -> "plan"
+        else -> v
+    }
     var permissionMode by str("permission_mode", "auto")  // ask | edits | auto
     var currentDir by str("current_dir", "/root/work")
     var pinned by str("pinned", "")

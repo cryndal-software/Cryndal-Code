@@ -197,7 +197,7 @@ data class PermissionReq(
     val callID: String?,
 )
 
-data class QuestionOption(val label: String, val description: String)
+data class QuestionOption(val value: String, val label: String, val description: String)
 data class QuestionItem(val question: String, val header: String, val options: List<QuestionOption>, val multiple: Boolean, val custom: Boolean)
 data class QuestionReq(val id: String, val sessionID: String, val questions: List<QuestionItem>)
 
@@ -388,7 +388,8 @@ fun parseQuestion(o: JsonObject): QuestionReq {
             val fType = f.str("type") ?: "string"
             val options = f.arr("options")?.mapNotNull { optEl ->
                 val oo = optEl as? JsonObject ?: return@mapNotNull null
-                QuestionOption(oo.str("label") ?: oo.str("value") ?: "", oo.str("description") ?: "")
+                val label = oo.str("label") ?: oo.str("value") ?: ""
+                QuestionOption(value = oo.str("value") ?: label, label = label, description = oo.str("description") ?: "")
             }.orEmpty()
             QuestionItem(
                 question = fDesc,
@@ -408,7 +409,8 @@ fun parseQuestion(o: JsonObject): QuestionReq {
             header = qo.str("header") ?: "",
             options = qo.arr("options")?.map { opt ->
                 val oo = opt.jsonObject
-                QuestionOption(oo.str("label") ?: "", oo.str("description") ?: "")
+                val label = oo.str("label") ?: oo.str("value") ?: ""
+                QuestionOption(value = oo.str("value") ?: label, label = label, description = oo.str("description") ?: "")
             }.orEmpty(),
             multiple = qo.bool("multiple") ?: false,
             custom = qo.bool("custom") ?: true,

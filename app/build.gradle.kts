@@ -11,13 +11,16 @@ val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore/keystore.properties")
     if (f.isFile) f.inputStream().use { load(it) }
 }
+val envStoreFile = System.getenv("CRYNDAL_STORE_FILE")
+val releaseStoreFile = envStoreFile?.takeIf { it.isNotBlank() }
+    ?: keystoreProps.getProperty("storeFile")?.let { rootProject.file("keystore/$it").absolutePath }
 
 android {
     namespace = "com.celoext"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.celoext"
+        applicationId = "dev.cryndal.code"
         minSdk = 26
         // 28 on purpose: proot runs binaries from the app data directory,
         // and with targetSdk >= 29 Android forbids exec from app_data_file (same as Termux).
@@ -28,17 +31,17 @@ android {
         versionName = (project.findProperty("appVersionName") as String?) ?: "test-v1"
         ndk { abiFilters += "arm64-v8a" }
         // Repo whose GitHub releases the in-app updater checks. Set `updateRepo=owner/name` in gradle.properties.
-        val updateRepo = (project.findProperty("updateRepo") as String?) ?: "usermahiro/opencodee"
+        val updateRepo = (project.findProperty("updateRepo") as String?) ?: "cryndal-software/Cryndal-Code"
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
     signingConfigs {
         create("release") {
-            if (keystoreProps.getProperty("storeFile") != null) {
-                storeFile = rootProject.file("keystore/" + keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+            if (releaseStoreFile != null) {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = System.getenv("CRYNDAL_STORE_PASSWORD") ?: keystoreProps.getProperty("storePassword")
+                keyAlias = System.getenv("CRYNDAL_KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias")
+                keyPassword = System.getenv("CRYNDAL_KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword")
             }
         }
     }
@@ -54,8 +57,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Own release key from keystore/ (falls back to the debug key only if keystore.properties is missing).
-            signingConfig = if (keystoreProps.getProperty("storeFile") != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            // Release signing comes from CI secrets (or a local keystore/keystore.properties).
+            // Falls back to the debug key only when no release key is configured.
+            signingConfig = if (releaseStoreFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 

@@ -54,7 +54,9 @@ class Catalog(private val api: OpenCodeApi, private val prefs: Prefs, private va
                 loaded.value = false
             }
         }
-        runCatching { agents.value = api.agents().filter { !it.hidden && it.mode != "subagent" } }
+        // Server display names ("Build") and legacy config aliases can duplicate a built-in agent;
+        // keep the first entry (the canonical id) for each name.
+        runCatching { agents.value = api.agents().filter { !it.hidden && it.mode != "subagent" }.distinctBy { it.name.lowercase() } }
         runCatching {
             val cmds = runCatching { api.commands() }.getOrDefault(emptyList())
             val sks = runCatching { api.skills() }.getOrDefault(emptyList())

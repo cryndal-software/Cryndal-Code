@@ -222,7 +222,7 @@ fun AssistantBlock(m: ChatMessage, last: Boolean, onImage: (String) -> Unit, onL
                 }
                 if (bits.isNotEmpty()) Txt(bits.joinToString(" · "), size = 13.sp, color = c.textDim)
             }
-            if (last) Txt((if (com.celoext.data.Persona.on) "CeloAgents" else "OpenCode") + " can make mistakes. Check important changes.", size = 13.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp))
+            if (last) Txt("Cryndal Code can make mistakes. Check important changes.", size = 13.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp))
         } }
     }
     Column(Modifier.fillMaxWidth()) {
@@ -232,10 +232,10 @@ fun AssistantBlock(m: ChatMessage, last: Boolean, onImage: (String) -> Unit, onL
         if (!first && look.reply == "plain") Unit
         else if (look.id == "hairline") Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).background(c.accent)); Spacer(Modifier.width(10.dp))
-            Txt("OPENCODE · " + hhmm(info.time.created), size = 11.sp, color = c.textDim, family = Oc.label)
+            Txt("CRYNDAL CODE · " + hhmm(info.time.created), size = 11.sp, color = c.textDim, family = Oc.label)
         } else if (look.reply == "card" || look.user == "plain") Row(verticalAlignment = Alignment.CenterVertically) {
             if (look.reply == "card") { Box(Modifier.size(6.dp).clip(CircleShape).background(c.link)); Spacer(Modifier.width(8.dp)) }
-            Txt(if (look.user == "plain") "OPENCODE · " + hhmm(info.time.created) else "OpenCode", size = if (look.user == "plain") 11.sp else 13.sp, color = c.textDim, family = Oc.label, weight = if (look.reply == "card") FontWeight.Medium else null)
+            Txt(if (look.user == "plain") "CRYNDAL CODE · " + hhmm(info.time.created) else "Cryndal Code", size = if (look.user == "plain") 11.sp else 13.sp, color = c.textDim, family = Oc.label, weight = if (look.reply == "card") FontWeight.Medium else null)
             if (look.reply == "card") { Spacer(Modifier.width(6.dp)); Txt(hhmm(info.time.created), size = 12.sp, color = c.textDim) }
         }
         // Like in Claude: consecutive steps (thoughts, commands, reads) as one line "Thought, ran 2 commands ›"
@@ -565,11 +565,11 @@ fun QuestionPanel(q: QuestionReq, directory: String?) {
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             item.options.forEachIndexed { i, o ->
-                val sel = o.label in picked[page]
+                val sel = o.value in picked[page]
                 Row(
                     Modifier.fillMaxWidth().clip(Oc.round(10.dp)).clickable {
-                        if (item.multiple) { if (sel) picked[page].remove(o.label) else picked[page].add(o.label) }
-                        else { picked[page].clear(); picked[page].add(o.label); if (!typed) next() }
+                        if (item.multiple) { if (sel) picked[page].remove(o.value) else picked[page].add(o.value) }
+                        else { picked[page].clear(); picked[page].add(o.value); if (!typed) next() }
                     }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
