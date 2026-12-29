@@ -775,6 +775,7 @@ class RuntimeController(
         val wanted = listOf("git", "ripgrep", "curl", "openssh", "python", "jq", "fd", "tree", "unzip", "zip", "make", "nodejs-lts")
         val prev = state.value
         try {
+            onLine("runtime ready: ${paths.nativeReady} · prefix: ${paths.nativeUsr.path}")
             onLine("Reading the Termux package index…")
             val index = termuxIndex ?: TermuxIndex.fetch(TERMUX_HOSTS).also { termuxIndex = it }
             // Post-order walk: a package is installed after all of its dependencies.
@@ -789,18 +790,21 @@ class RuntimeController(
             for (name in wanted) {
                 if (index.containsKey(name)) visit(name) else onLine("not in the Termux repo: $name (skipped)")
             }
+            onLine("packages to install: ${order.size} (${wanted.joinToString(", ")})")
             for (name in order) {
                 try {
+                    onLine("--- $name ---")
                     installTermuxDeb(Deb(name, "", "latest"), usrRoot, onLine)
                 } catch (e: Exception) {
-                    onLine("$name: failed (${e.message})")
+                    onLine("$name: failed (${e.javaClass.simpleName}: ${e.message})")
+                    logLine("dev tools failed at $name: ${e.stackTraceToString()}")
                     throw e
                 }
             }
             onLine("Installed: ${wanted.joinToString(", ")}")
             0
         } catch (e: Exception) {
-            onLine("Failed: ${e.message ?: e.javaClass.simpleName}")
+            onLine("Failed: ${e.javaClass.simpleName}: ${e.message ?: "(no message)"}")
             1
         } finally {
             // The install helpers update the server state; tools must not look like a server install.
@@ -820,13 +824,6 @@ class RuntimeController(
         // Deleting the environment is hundreds of megabytes and thousands of files: not on the main thread.
         Thread {
             try {
-                // 9Router keeps its data under /root, which is inside the native home this reset
-                // deletes. Stop it first instead of pulling its database out from under it.
-                runCatching { com.celoext.Graph.ninerouter.stopServer() }
-                var nr = 0
-                while (nr < 10_000 && (com.celoext.Graph.ninerouter.serverAlive || com.celoext.Graph.ninerouter.portBusy())) {
-                    Thread.sleep(200); nr += 200
-                }
                 stopServer()
                 var waited = 0
                 while (waited < 10_000 && (serverAlive || portBusy())) { Thread.sleep(200); waited += 200 }
@@ -840,7 +837,7 @@ class RuntimeController(
                 val stopped = !serverAlive && !portBusy()
                 if (!stopped) logLine("Server is still running; keeping the previous chat backup instead of copying a live database")
                 Vault.save(includeChats = stopped)
-                // Wipe the native runtime (bundle, termux debs, home). The proot rootfs stays: 9Router runs in it.
+                // Wipe the native runtime (bundle, termux debs, home); the old proot rootfs stays for migration.
                 paths.native.deleteRecursively()
                 paths.downloads.deleteRecursively()
                 prefs.runtimeReady = false

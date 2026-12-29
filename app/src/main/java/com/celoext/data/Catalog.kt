@@ -73,7 +73,7 @@ class Catalog(private val api: OpenCodeApi, private val prefs: Prefs, private va
         ensureSelection()
     }
 
-    private fun rank(id: String) = when (id) { "opencode" -> 0; "opencode-go" -> 1; "9router" -> 2; "google" -> 3; "openai" -> 4; "dkey" -> 5; else -> 9 }
+    private fun rank(id: String) = when (id) { "opencode" -> 0; "opencode-go" -> 1; "google" -> 2; "openai" -> 3; "dkey" -> 4; else -> 9 }
 
     fun model(providerId: String, modelId: String): ModelInfo? =
         providers.value.firstOrNull { it.id == providerId }?.models?.get(modelId)

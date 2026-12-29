@@ -10,7 +10,6 @@ import java.net.URL
 
 /**
  * Curated OpenAI-compatible gateways shown in Settings → Providers:
- * - 9Router (local loopback gateway)
  * - GPT Xiangphi (api.xingchiapi.com/v1)
  * - DKEY (dkey.my.id/v1)
  */
@@ -91,20 +90,6 @@ object CustomProviders {
             "claude-opus-5-5" to 200_000,
             "gpt-6-luna" to 200_000,
             "gpt-6-1-sol" to 200_000,
-        ),
-    )
-
-    fun NINEROUTER(port: Int) = Preset(
-        id = "9router",
-        name = "9Router",
-        baseUrl = "http://127.0.0.1:$port/v1",
-        exampleModel = "kr/claude-sonnet-4.5",
-        preferredModel = "kr/claude-sonnet-4.5",
-        fallbackModels = listOf(
-            "kr/claude-sonnet-4.5" to 200_000,
-            "kr/glm-5" to 128_000,
-            "kr/claude-haiku-4.5" to 200_000,
-            "kr/MiniMax-M2.5" to 200_000,
         ),
     )
 
