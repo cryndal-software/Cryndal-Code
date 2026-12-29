@@ -297,7 +297,7 @@ class RuntimeController(
      * keeps only the latest build of each package, so once the pin is gone from every mirror the
      * build is looked up in the repo's own index and its sha-256 is taken from there.
      */
-    private fun installTermuxDeb(pinned: Deb, usrRoot: File) {
+    private fun installTermuxDeb(pinned: Deb, usrRoot: File, say: (String) -> Unit = ::logLine) {
         // A key file alone is not proof: an install killed mid-extraction leaves some files
         // behind, and the old check then called the package installed forever, so the missing
         // libraries were never restored and the server kept failing to start.
@@ -311,7 +311,7 @@ class RuntimeController(
         val indexed = runCatching { viaIndex.readText().trim() }.getOrNull()
         val haveIndexed = keyPresent && markerVersion != null && indexed == "${pinned.sha}->$markerVersion"
         if (haveIndexed || !debNeedsInstall(markerVersion, pinned.sha, keyPresent)) {
-            logLine("termux ${pinned.name}: already installed"); return
+            say("termux ${pinned.name}: already installed"); return
         }
         fun download(d: Deb): File {
             step("Downloading ${d.name}", 0f)
@@ -323,17 +323,17 @@ class RuntimeController(
         val f = if (pinned.path.isBlank()) {
             val index = termuxIndex ?: TermuxIndex.fetch(TERMUX_HOSTS).also { termuxIndex = it }
             val latest = index[pinned.name] ?: error("Package ${pinned.name} not found in Termux index")
-            logLine("termux ${pinned.name}: using ${latest.version} from the repo index")
+            say("termux ${pinned.name}: using ${latest.version} from the repo index")
             deb = Deb(pinned.name, latest.path, latest.sha256)
             download(deb)
         } else try {
             download(pinned)
         } catch (e: IllegalStateException) {
             if (!isGone(e)) throw e
-            logLine("termux ${pinned.name}: pinned build is gone (${e.message}); checking the repo index")
+            say("termux ${pinned.name}: pinned build is gone (${e.message}); checking the repo index")
             val index = termuxIndex ?: TermuxIndex.fetch(TERMUX_HOSTS).also { termuxIndex = it }
             val latest = index[pinned.name] ?: throw e
-            logLine("termux ${pinned.name}: using ${latest.version} from the repo index")
+            say("termux ${pinned.name}: using ${latest.version} from the repo index")
             deb = Deb(pinned.name, latest.path, latest.sha256)
             download(deb)
         }
@@ -343,7 +343,7 @@ class RuntimeController(
         // the next run extracts the package again instead of trusting a half-written tree.
         marker.writeText(deb.sha)
         if (deb === pinned) viaIndex.delete() else viaIndex.writeText("${pinned.sha}->${deb.sha}")
-        logLine("termux ${deb.name}: ${r.files} files")
+        say("termux ${deb.name}: ${r.files} files")
         f.delete()
     }
 
@@ -761,10 +761,51 @@ class RuntimeController(
         p.exitValue()
     }
 
-    /** git, ripgrep and the like: without them the agent in Ubuntu is nearly useless. */
-    suspend fun installDevTools(onLine: (String) -> Unit): Int {
-        val script = "apt-get update && apt-get install -y --no-install-recommends git ripgrep curl ca-certificates openssh-client unzip less nano python3 build-essential"
-        return runGuest(listOf("/bin/bash", "-lc", script), onLine = onLine)
+    /**
+     * git, ripgrep and the like: the native runtime has no Ubuntu/proot, so these are the Termux
+     * packages downloaded straight from the Termux repo and unpacked like the runtime's own deps.
+     * Dependencies come from the repo index and are installed first.
+     */
+    suspend fun installDevTools(onLine: (String) -> Unit): Int = withContext(Dispatchers.IO) {
+        if (!paths.nativeReady) {
+            onLine("The runtime is not installed yet. Finish the OpenCode setup first.")
+            return@withContext 1
+        }
+        val usrRoot = File(paths.nativeUsr, "data/data/com.termux/files/usr")
+        val wanted = listOf("git", "ripgrep", "curl", "openssh", "python", "jq", "fd", "tree", "unzip", "zip", "make", "nodejs-lts")
+        val prev = state.value
+        try {
+            onLine("Reading the Termux package index…")
+            val index = termuxIndex ?: TermuxIndex.fetch(TERMUX_HOSTS).also { termuxIndex = it }
+            // Post-order walk: a package is installed after all of its dependencies.
+            val order = ArrayList<String>()
+            val seen = HashSet<String>()
+            fun visit(name: String) {
+                if (!seen.add(name)) return
+                val pkg = index[name] ?: return
+                pkg.depends.forEach { d -> if (index.containsKey(d)) visit(d) }
+                order += name
+            }
+            for (name in wanted) {
+                if (index.containsKey(name)) visit(name) else onLine("not in the Termux repo: $name (skipped)")
+            }
+            for (name in order) {
+                try {
+                    installTermuxDeb(Deb(name, "", "latest"), usrRoot, onLine)
+                } catch (e: Exception) {
+                    onLine("$name: failed (${e.message})")
+                    throw e
+                }
+            }
+            onLine("Installed: ${wanted.joinToString(", ")}")
+            0
+        } catch (e: Exception) {
+            onLine("Failed: ${e.message ?: e.javaClass.simpleName}")
+            1
+        } finally {
+            // The install helpers update the server state; tools must not look like a server install.
+            state.value = prev
+        }
     }
 
     /**
