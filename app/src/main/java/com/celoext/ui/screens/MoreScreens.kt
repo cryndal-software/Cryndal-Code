@@ -179,7 +179,6 @@ fun ServerScreen(nav: Nav) {
                     icon = Ic.Server,
                     trailing = { OcSwitch(prefs.keepAwake) { prefs.keepAwake = it } },
                 )
-                SettingsRow("Root access (su)", subtitle = "When a file is locked down, retry through KernelSU/Magisk so any folder works", icon = Ic.Shield, trailing = { OcSwitch(prefs.rootFallback) { prefs.rootFallback = it } })
                 // Android 12+ kills "extra" child processes of apps (phantom process killer), and proot has many
                 SettingsRow("Server keeps stopping?", subtitle = "Developer options → turn on “Disable child process restrictions”", icon = Ic.Info, onClick = {
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -189,7 +188,7 @@ fun ServerScreen(nav: Nav) {
             Spacer(Modifier.height(16.dp))
             SettingsGroup {
                 SettingsRow("9Router server", subtitle = "AI gateway + dashboard inside this environment", icon = Ic.Router, chevron = true, onClick = { nav.push(com.celoext.ui.Route.NineRouter) })
-                SettingsRow("Install dev tools", subtitle = "git, ripgrep, curl, python3, build-essential", icon = Ic.Terminal, onClick = {
+                SettingsRow("Install dev tools", subtitle = "git, ripgrep, curl, python, node, ssh, jq, make", icon = Ic.Terminal, onClick = {
                     val lines = mutableStateListOf<String>(); tools = lines
                     scope.launch {
                         val code = Graph.runtime.installDevTools { l -> scope.launch(Dispatchers.Main) { lines.add(l) } }

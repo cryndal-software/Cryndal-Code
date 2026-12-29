@@ -20,20 +20,11 @@ object Root {
     /** User switch: root fallback can be turned off in Settings (Compatibility section). */
     private val enabled: Boolean get() = runCatching { com.celoext.Graph.prefs.rootFallback }.getOrDefault(true)
 
-    /** True when `su` exists, the user allows root fallback and it answers with uid=0 (KernelSU, Magisk or APatch). */
-    fun available(): Boolean {
-        if (!enabled) return false
-        if (probed.get()) return hasSu
-        synchronized(this) {
-            if (probed.get()) return hasSu
-            hasSu = runCatching {
-                val out = execCapture(5) { ProcessBuilder("su", "-c", "id -u").redirectErrorStream(true).start() }
-                out == "0" || out.endsWith(" 0") || out.contains("uid=0")
-            }.getOrDefault(false)
-            probed.set(true)
-            return hasSu
-        }
-    }
+    /**
+     * Root fallback is disabled in Cryndal Code: `su` never helped enough on non-rooted phones and
+     * the option was removed from the app. Everything in this object is a no-op now.
+     */
+    fun available(): Boolean = false
 
     /** Runs the process, drains its output on a thread, and force-stops it after [timeoutSec] so a hung su can never block. */
     private fun execCapture(timeoutSec: Long, launch: () -> Process): String {

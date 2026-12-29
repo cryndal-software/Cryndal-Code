@@ -1,7 +1,13 @@
 package com.celoext.runtime
 
-/** One entry of a Termux apt index (the `Packages` file). */
-data class TermuxPkg(val name: String, val version: String, val path: String, val sha256: String)
+/** One entry of a Termux apt index (the `Packages` file). [depends] holds bare package names. */
+data class TermuxPkg(
+    val name: String,
+    val version: String,
+    val path: String,
+    val sha256: String,
+    val depends: List<String> = emptyList(),
+)
 
 /**
  * Reads the Termux repo index so a package whose pinned build was removed (Termux keeps only the
@@ -19,20 +25,29 @@ object TermuxIndex {
             var version: String? = null
             var file: String? = null
             var sha: String? = null
+            var depends: List<String> = emptyList()
             for (line in block.lineSequence()) {
                 when {
                     line.startsWith("Package: ") -> name = line.removePrefix("Package: ").trim()
                     line.startsWith("Version: ") -> version = line.removePrefix("Version: ").trim()
                     line.startsWith("Filename: ") -> file = line.removePrefix("Filename: ").trim().removePrefix("./")
                     line.startsWith("SHA256: ") -> sha = line.removePrefix("SHA256: ").trim().lowercase()
+                    line.startsWith("Depends: ") -> depends = parseDepends(line.removePrefix("Depends: "))
                 }
             }
             if (name != null && version != null && file != null && sha != null) {
-                out[name] = TermuxPkg(name, version, file, sha)
+                out[name] = TermuxPkg(name, version, file, sha, depends)
             }
         }
         return out
     }
+
+    /** "libcurl, openssl (>= 1:4.1), foo | bar" -> ["libcurl", "openssl", "foo"]. */
+    private fun parseDepends(text: String): List<String> = text.split(',')
+        .mapNotNull { part ->
+            val name = part.substringBefore('(').substringBefore('|').trim()
+            name.takeIf { it.isNotEmpty() }
+        }
 
     /** Downloads the index from the first host that answers. */
     fun fetch(hosts: List<String>): Map<String, TermuxPkg> {
