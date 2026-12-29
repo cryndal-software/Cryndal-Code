@@ -91,7 +91,7 @@ class ServerService : Service() {
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "OpenCode server", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Cryndal Code server", NotificationManager.IMPORTANCE_LOW))
         }
     }
 
@@ -102,7 +102,7 @@ class ServerService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("OpenCode")
+            .setContentTitle("Cryndal Code")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

@@ -328,7 +328,7 @@ fun AboutScreen(nav: Nav) {
         TopBar("About", left = { IconBtn(Ic.Back, { nav.pop() }) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
             SettingsGroup {
-                SettingsRow("OpenCode mobile", subtitle = "v${BuildConfig.VERSION_NAME}", icon = Ic.Info)
+                SettingsRow("Cryndal Code", subtitle = "v${BuildConfig.VERSION_NAME} · Code smarter, anywhere.", icon = Ic.Info)
                 if (com.celoext.ui.theme.Oc.look.id == "cloud") SettingsRow("CeloAgents", subtitle = Graph.prefs.petCount.let { "Petted $it ${if (it == "1") "time" else "times"}" }, icon = Ic.Cloud, chevron = true, onClick = { nav.push(com.celoext.ui.Route.MascotSettings) })
                 SettingsRow("Source on GitHub", subtitle = com.celoext.data.Updater.REPO, icon = Ic.GitHub, onClick = { open("https://github.com/" + com.celoext.data.Updater.REPO) })
                 SettingsRow("OpenCode documentation", icon = Ic.External, onClick = { open("https://opencode.ai/docs") })

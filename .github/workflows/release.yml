@@ -1,4 +1,4 @@
-name: Release
+name: Release APK
 
 on:
   push:
@@ -18,6 +18,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
+    env:
+      CRYNDAL_STORE_FILE: ${{ runner.temp }}/cryndal-release.jks
+      CRYNDAL_STORE_PASSWORD: ${{ secrets.CRYNDAL_KEYSTORE_PASSWORD }}
+      CRYNDAL_KEY_ALIAS: ${{ secrets.CRYNDAL_KEY_ALIAS }}
+      CRYNDAL_KEY_PASSWORD: ${{ secrets.CRYNDAL_KEY_PASSWORD }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,25 +41,18 @@ jobs:
 
       - name: Decode signing keystore
         env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          CRYNDAL_KEYSTORE_BASE64: ${{ secrets.CRYNDAL_KEYSTORE_BASE64 }}
         run: |
-          # `if: env.X` on the step can't see the step's own env, so the check lives in the script.
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
-            mkdir -p keystore
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > keystore/release.jks
+          if [ -z "$CRYNDAL_KEYSTORE_BASE64" ]; then
+            echo "::error::CRYNDAL_KEYSTORE_BASE64 secret is missing"
+            exit 1
           fi
-
-      - name: Check signing configuration
-        run: |
-          test -f keystore/release.jks || {
-            echo "::error::Missing keystore/release.jks"
+          if [ -z "$CRYNDAL_STORE_PASSWORD" ] || [ -z "$CRYNDAL_KEY_ALIAS" ] || [ -z "$CRYNDAL_KEY_PASSWORD" ]; then
+            echo "::error::CRYNDAL_KEYSTORE_PASSWORD, CRYNDAL_KEY_ALIAS and CRYNDAL_KEY_PASSWORD secrets are required"
             exit 1
-          }
-
-          test -f keystore/keystore.properties || {
-            echo "::error::Missing keystore/keystore.properties"
-            exit 1
-          }
+          fi
+          echo "$CRYNDAL_KEYSTORE_BASE64" | base64 --decode > "$CRYNDAL_STORE_FILE"
+          test -s "$CRYNDAL_STORE_FILE"
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
@@ -62,8 +61,6 @@ jobs:
         env:
           VERSION_OFFSET: ${{ vars.VERSION_OFFSET }}
         run: |
-          # gradle.properties is the single source of truth. CI adds the build number to
-          # versionName so a new build always compares newer in the in-app updater.
           VERSION=$(sed -n 's/^appVersionName=//p' gradle.properties | head -n 1)
           test -n "$VERSION" || { echo "::error::appVersionName missing in gradle.properties"; exit 1; }
 
@@ -71,7 +68,7 @@ jobs:
           VERSION_CODE=$((GITHUB_RUN_NUMBER + OFFSET))
           FULL_VERSION="$VERSION build ${GITHUB_RUN_NUMBER}"
           SAFE_VERSION="$(echo "$VERSION" | tr -c "A-Za-z0-9._-" "-" | sed -E "s/-+/-/g; s/^-|-$//g")"
-          APK_NAME="opencode-mobile-${SAFE_VERSION}-${GITHUB_RUN_NUMBER}.apk"
+          APK_NAME="Cryndal-Code-${SAFE_VERSION}-${GITHUB_RUN_NUMBER}.apk"
 
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "FULL_VERSION=$FULL_VERSION" >> "$GITHUB_ENV"
@@ -82,31 +79,22 @@ jobs:
       - name: Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
-      - name: Build APK
+      - name: Build signed release APK
         run: ./gradlew --no-daemon :app:assembleRelease -PappVersionCode="$VERSION_CODE" -PappVersionName="$FULL_VERSION"
 
       - name: Verify APK signature
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "::error::Release APK not found at $APK"
-            exit 1
-          fi
+          test -f "$APK" || { echo "::error::Release APK not found at $APK"; exit 1; }
 
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-
-          if [ -z "$APKSIGNER" ]; then
-            echo "::error::apksigner tool not found in $ANDROID_HOME/build-tools"
-            exit 1
-          fi
+          test -n "$APKSIGNER" || { echo "::error::apksigner tool not found in $ANDROID_HOME/build-tools"; exit 1; }
 
           "$APKSIGNER" verify --verbose --print-certs "$APK"
 
       - name: Prepare release files
         run: |
-          SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
-          cp "$SOURCE_APK" "$APK_NAME"
+          cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
           sha256sum "$APK_NAME" > "$APK_NAME.sha256"
 
       - name: Publish GitHub Release
@@ -115,13 +103,15 @@ jobs:
           TARGET_REPO: ${{ vars.RELEASE_REPO || github.repository }}
         run: |
           TAG="v${SAFE_VERSION}-build${GITHUB_RUN_NUMBER}"
-          TITLE="OpenCode Mobile ${VERSION} (Build ${GITHUB_RUN_NUMBER})"
+          TITLE="Cryndal Code ${VERSION} (Build ${GITHUB_RUN_NUMBER})"
 
-          NOTES="### Release Details
+          NOTES="### Cryndal Code release
           - **Version:** ${VERSION}
           - **Build:** ${GITHUB_RUN_NUMBER}
           - **Commit:** ${GITHUB_SHA}
-          - **Branch:** ${GITHUB_REF_NAME}"
+          - **Branch:** ${GITHUB_REF_NAME}
+
+          Code smarter, anywhere."
 
           gh release create "$TAG" \
             "$APK_NAME" \
@@ -133,7 +123,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: opencode-mobile-${{ github.run_number }}
+          name: Cryndal-Code-release-${{ github.run_number }}
           path: |
             ${{ env.APK_NAME }}
             ${{ env.APK_NAME }}.sha256
