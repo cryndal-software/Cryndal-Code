@@ -18,12 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
-    env:
-      CRYNDAL_STORE_FILE: ${{ runner.temp }}/cryndal-release.jks
-      CRYNDAL_STORE_PASSWORD: ${{ secrets.CRYNDAL_KEYSTORE_PASSWORD }}
-      CRYNDAL_KEY_ALIAS: ${{ secrets.CRYNDAL_KEY_ALIAS }}
-      CRYNDAL_KEY_PASSWORD: ${{ secrets.CRYNDAL_KEY_PASSWORD }}
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -42,17 +36,27 @@ jobs:
       - name: Decode signing keystore
         env:
           CRYNDAL_KEYSTORE_BASE64: ${{ secrets.CRYNDAL_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.CRYNDAL_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CRYNDAL_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.CRYNDAL_KEY_PASSWORD }}
         run: |
           if [ -z "$CRYNDAL_KEYSTORE_BASE64" ]; then
             echo "::error::CRYNDAL_KEYSTORE_BASE64 secret is missing"
             exit 1
           fi
-          if [ -z "$CRYNDAL_STORE_PASSWORD" ] || [ -z "$CRYNDAL_KEY_ALIAS" ] || [ -z "$CRYNDAL_KEY_PASSWORD" ]; then
+          if [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
             echo "::error::CRYNDAL_KEYSTORE_PASSWORD, CRYNDAL_KEY_ALIAS and CRYNDAL_KEY_PASSWORD secrets are required"
             exit 1
           fi
-          echo "$CRYNDAL_KEYSTORE_BASE64" | base64 --decode > "$CRYNDAL_STORE_FILE"
-          test -s "$CRYNDAL_STORE_FILE"
+          STORE_FILE="$RUNNER_TEMP/cryndal-release.jks"
+          echo "$CRYNDAL_KEYSTORE_BASE64" | base64 --decode > "$STORE_FILE"
+          test -s "$STORE_FILE"
+          {
+            echo "CRYNDAL_STORE_FILE=$STORE_FILE"
+            echo "CRYNDAL_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "CRYNDAL_KEY_ALIAS=$KEY_ALIAS"
+            echo "CRYNDAL_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
