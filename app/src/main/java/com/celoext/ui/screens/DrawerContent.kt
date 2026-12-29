@@ -87,7 +87,6 @@ fun DrawerContent(nav: Nav, close: () -> Unit) {
                 val navs = listOf(
                     Triple("Projects", Ic.Folder to Color(0xFF247BFF), Route.Projects),
                     Triple("Providers", Ic.Key to Color(0xFFF7B500), Route.Providers),
-                    Triple("9Router", Ic.Router to Color(0xFF19C358), Route.NineRouter),
                     Triple("Settings", Ic.Sliders to Color(0xFF7B61FF), Route.Settings),
                 )
                 Column(

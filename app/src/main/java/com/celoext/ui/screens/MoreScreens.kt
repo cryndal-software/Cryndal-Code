@@ -187,12 +187,13 @@ fun ServerScreen(nav: Nav) {
             }
             Spacer(Modifier.height(16.dp))
             SettingsGroup {
-                SettingsRow("9Router server", subtitle = "AI gateway + dashboard inside this environment", icon = Ic.Router, chevron = true, onClick = { nav.push(com.celoext.ui.Route.NineRouter) })
                 SettingsRow("Install dev tools", subtitle = "git, ripgrep, curl, python, node, ssh, jq, make", icon = Ic.Terminal, onClick = {
-                    val lines = mutableStateListOf<String>(); tools = lines
+                    val lines = mutableStateListOf<String>()
+                    lines.add("$ install dev-tools")
+                    tools = lines
                     scope.launch {
                         val code = Graph.runtime.installDevTools { l -> scope.launch(Dispatchers.Main) { lines.add(l) } }
-                        lines.add(if (code == 0) "✓ Done" else "✗ Failed (exit $code)")
+                        lines.add(if (code == 0) "[done] exit 0" else "[error] exit $code")
                     }
                 })
                 SettingsRow("Reinstall OpenCode", subtitle = "Downloads the bundled runtime again; chats and projects are kept", icon = Ic.Refresh, onClick = { reinstall = true })
@@ -213,7 +214,7 @@ fun ServerScreen(nav: Nav) {
 
     if (showLog) LogSheet(log) { showLog = false }
     if (showAppLog) LogSheet(appLog, "App log") { showAppLog = false }
-    tools?.let { lines -> LogSheet(lines, "Installing tools") { tools = null } }
+    tools?.let { lines -> TerminalSheet(lines, "dev-tools") { tools = null } }
     if (reset) OcDialog("Reset environment?", { reset = false }, "Reset", {
         reset = false
         if (!Graph.runtime.resetRuntime()) Graph.chats.toasts.tryEmit("An install is still running. Wait for it to finish, then reset.")
@@ -222,6 +223,44 @@ fun ServerScreen(nav: Nav) {
         reinstall = false
         scope.launch { Graph.runtime.reinstallNative() }
     }) { Txt("Downloads the bundled OpenCode and its packages again. The server stops while that happens. Chats and projects are kept.", size = 16.sp, color = Oc.c.textDim) }
+}
+
+/** Full-screen terminal-style output: live lines, copy and close, so errors are readable. */
+@Composable
+private fun TerminalSheet(lines: List<String>, title: String, onDismiss: () -> Unit) {
+    val clip = LocalClipboardManager.current
+    val scroll = rememberScrollState()
+    LaunchedEffect(lines.size) { runCatching { scroll.scrollTo(scroll.maxValue) } }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0A0E12))
+                .navigationBarsPadding().padding(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Txt("~ $title", size = 14.sp, family = Oc.mono, color = androidx.compose.ui.graphics.Color(0xFF7EE787))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallButton("Copy", { clip.setText(AnnotatedString(lines.joinToString("\n").ifBlank { "(empty)" })) })
+                    SmallButton("Close", onDismiss)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(
+                Modifier.weight(1f).fillMaxWidth().clip(Oc.round(8.dp))
+                    .background(androidx.compose.ui.graphics.Color(0xFF000000))
+                    .verticalScroll(scroll).padding(12.dp),
+            ) {
+                Txt(
+                    lines.joinToString("\n").ifBlank { "(empty)" },
+                    size = 12.sp, family = Oc.mono,
+                    color = androidx.compose.ui.graphics.Color(0xFFD5E5D5),
+                    lineHeight = 17.sp,
+                )
+            }
+        }
+    }
 }
 
 @Composable

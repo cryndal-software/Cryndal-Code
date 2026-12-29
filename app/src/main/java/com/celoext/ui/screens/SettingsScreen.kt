@@ -83,7 +83,7 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
             SectionLabel("AI & Providers")
             SettingsGroup {
-                SettingsRow("Providers", subtitle = "OpenCode, 9Router, Google, GPT Xiangphi, DKEY", icon = Ic.Key, chevron = true, onClick = { nav.push(Route.Providers) })
+                SettingsRow("Providers", subtitle = "OpenCode, Google, GPT Xiangphi, DKEY", icon = Ic.Key, chevron = true, onClick = { nav.push(Route.Providers) })
                 SettingsRow("Active model", subtitle = modelLabel, icon = Ic.Cpu, chevron = true, onClick = { modelSheet = true })
                 SettingsRow("Agents", subtitle = prefs.agent.replaceFirstChar { it.uppercase() }, icon = Ic.Bot, chevron = true, onClick = { nav.push(Route.Agents) })
                 SettingsRow("Skills", subtitle = "${com.celoext.data.Skills.local().size} skills · type / in chat", icon = Ic.Scroll, chevron = true, onClick = { nav.push(Route.Skills) })
@@ -92,7 +92,6 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             SectionLabel("Runtime")
             SettingsGroup {
                 SettingsRow("Local server", subtitle = serverText, icon = Ic.Server, chevron = true, onClick = { nav.push(Route.Server) })
-                SettingsRow("9Router gateway", subtitle = "Local AI router on this phone", icon = Ic.Router, chevron = true, onClick = { nav.push(Route.NineRouter) })
                 SettingsRow("Permissions", subtitle = mapOf("ask" to "Ask", "edits" to "Auto-edit", "auto" to "Auto")[prefs.permissionMode], icon = Ic.Shield, chevron = true, onClick = { nav.push(Route.PermissionsCfg) })
                 SettingsRow("Config (opencode.json)", icon = Ic.Code, chevron = true, onClick = { nav.push(Route.ConfigEditor) })
             }
@@ -142,7 +141,7 @@ fun OcSettingsScreen(nav: Nav) {
         TopBar("OpenCode", left = { IconBtn(Ic.Back, { nav.pop() }) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
             SettingsGroup {
-                SettingsRow("Providers", subtitle = "OpenCode, 9Router, Google, GPT Xiangphi, DKEY", icon = Ic.Key, onClick = { nav.push(Route.Providers) })
+                SettingsRow("Providers", subtitle = "OpenCode, Google, GPT Xiangphi, DKEY", icon = Ic.Key, onClick = { nav.push(Route.Providers) })
                 SettingsRow("Local server", subtitle = when (rt) {
                     is RuntimeState.Running -> "Running · OpenCode ${(rt as RuntimeState.Running).version}"
                     is RuntimeState.Starting -> "Starting…"

@@ -65,7 +65,6 @@ fun ProvidersScreen(nav: Nav) {
     var connect by remember { mutableStateOf<AllProvider?>(null) }
     var disconnect by remember { mutableStateOf<String?>(null) }
     var customSheet by remember { mutableStateOf<CustomProviders.Preset?>(null) }
-    var ninerouter by remember { mutableStateOf(false) }
 
     suspend fun load() { all = runCatching { Graph.api.allProviders().all }.getOrDefault(emptyList()); loading = false }
     LaunchedEffect(Unit) { load() }
@@ -79,7 +78,6 @@ fun ProvidersScreen(nav: Nav) {
     val serverDown = !serverUp()
 
     val connectedIds = connected.map { it.id }.toSet()
-    val nr = CustomProviders.NINEROUTER(Graph.ninerouter.port)
     val xiangphi = CustomProviders.XIANGPHI
     val dkey = CustomProviders.DKEY
     val zrouter = CustomProviders.ZROUTER
@@ -126,9 +124,6 @@ fun ProvidersScreen(nav: Nav) {
                     serverAvailable.forEach { p ->
                         SettingsRow(p.name.ifBlank { p.id }, subtitle = p.id, icon = Ic.Plus, chevron = true, onClick = { connect = p })
                     }
-                    if (nr.id !in connectedIds) {
-                        SettingsRow(nr.name, subtitle = "localhost:${Graph.ninerouter.port} · local gateway", icon = Ic.Router, chevron = true, onClick = { ninerouter = true })
-                    }
                     if (xiangphi.id !in connectedIds) {
                         SettingsRow(xiangphi.name, subtitle = "api.xingchiapi.com · ${xiangphi.explicitModels.size} GPT models", icon = Ic.Sparkle, chevron = true, onClick = { customSheet = xiangphi })
                     }
@@ -152,7 +147,6 @@ fun ProvidersScreen(nav: Nav) {
     customSheet?.let { preset ->
         CustomPresetSheet(preset, onDone = { customSheet = null; scope.launch { load() } })
     }
-    if (ninerouter) NineRouterSheet(nav, onDone = { ninerouter = false; scope.launch { load() } })
     disconnect?.let { id ->
         OcDialog("Disconnect $id?", { disconnect = null }, "Disconnect", {
             disconnect = null
@@ -268,40 +262,3 @@ private fun ConnectSheet(p: AllProvider, onDone: () -> Unit) {
     }
 }
 
-@Composable
-private fun NineRouterSheet(nav: Nav, onDone: () -> Unit) {
-    val c = Oc.c
-    val scope = rememberCoroutineScope()
-    val state by Graph.ninerouter.state.collectAsState()
-    val running = state is com.celoext.runtime.NineRouterState.Running
-    val p = CustomProviders.NINEROUTER(Graph.ninerouter.port)
-    var key by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    OcSheet(onDone, p.name, skipHalf = false) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Txt(
-                if (running) "Local 9Router gateway is running at ${p.baseUrl}. Paste an API key from its dashboard."
-                else "9Router runs on this phone at ${p.baseUrl}. Start it first in Settings → 9Router.",
-                size = 14.sp, color = c.textDim,
-            )
-            if (!running) {
-                SmallButton("Open 9Router settings", { onDone(); nav.push(com.celoext.ui.Route.NineRouter) })
-            }
-            Txt("API key", size = 16.sp, color = c.textDim)
-            OcTextField(key, { key = it }, placeholder = "Paste key from 9Router", password = true, mono = true)
-            Pill(if (busy) "Testing key…" else "Connect", {
-                busy = true; error = null
-                scope.launch {
-                    runCatching { CustomProviders.connect(p, key) }.onSuccess { r ->
-                        Graph.chats.toasts.tryEmit("${p.name} connected (${r.count} models)")
-                        onDone()
-                    }.onFailure { e -> error = e.message }
-                    busy = false
-                }
-            }, enabled = key.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth())
-            error?.let { Txt(it, size = 15.sp, color = c.danger) }
-        }
-    }
-}
