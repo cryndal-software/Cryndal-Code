@@ -368,6 +368,7 @@ fun AboutScreen(nav: Nav) {
             SettingsGroup {
                 SettingsRow("Cryndal Code", subtitle = "v${BuildConfig.VERSION_NAME} · Code smarter, anywhere.", icon = Ic.Info)
                 if (com.celoext.ui.theme.Oc.look.id == "cloud") SettingsRow("Mascot", subtitle = Graph.prefs.petCount.let { "Petted $it ${if (it == "1") "time" else "times"}" }, icon = Ic.Cloud, chevron = true, onClick = { nav.push(com.celoext.ui.Route.MascotSettings) })
+                SettingsRow("Cryndal Software", subtitle = "The team behind Cryndal Code", icon = Ic.Users, chevron = true, onClick = { open("https://github.com/cryndal-software") })
                 SettingsRow("Source on GitHub", subtitle = com.celoext.data.Updater.REPO, icon = Ic.GitHub, onClick = { open("https://github.com/" + com.celoext.data.Updater.REPO) })
                 SettingsRow("OpenCode documentation", icon = Ic.External, onClick = { open("https://opencode.ai/docs") })
                 SettingsRow("OpenCode Go console", icon = Ic.External, onClick = { open("https://opencode.ai/console") })
@@ -396,11 +397,11 @@ fun AboutScreen(nav: Nav) {
                     trailing = { OcSwitch(Graph.prefs.updateAuto) { Graph.prefs.updateAuto = it } })
             }
             Txt(
-                "Development By Mahiro | HiraTeam",
+                "Cryndal Software",
                 Modifier.fillMaxWidth().padding(top = 24.dp), size = 14.sp, color = c.textDim, weight = FontWeight.Medium, align = TextAlign.Center,
             )
             Txt(
-                "Unofficial client. Bundles open-source components from the Termux packages (GPL-2.0 / LGPL-3.0) and downloads a Linux base image and OpenCode (MIT) on first run.",
+                "Cryndal Code is maintained by Cryndal Software. Forked from OpenCode Mobile and built on OpenCode (MIT). Bundles open-source components from the Termux packages (GPL-2.0 / LGPL-3.0).",
                 size = 13.sp, color = c.textDim, modifier = Modifier.padding(horizontal = 28.dp, vertical = 16.dp), lineHeight = 19.sp, align = TextAlign.Center,
             )
         }

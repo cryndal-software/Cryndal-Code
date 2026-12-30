@@ -50,8 +50,8 @@ import com.celoext.ui.theme.screenBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Curated built-in server providers kept in the UI. */
-private val allowedServerProviders = listOf("opencode", "opencode-go", "google")
+/** Curated built-in server providers shown first; every other server provider follows. */
+private val curatedServerProviders = listOf("opencode", "opencode-go", "google")
 
 private fun serverUp(): Boolean = Graph.devices.isRemote || Graph.runtime.state.value is RuntimeState.Running
 
@@ -83,17 +83,23 @@ fun ProvidersScreen(nav: Nav) {
     val zrouter = CustomProviders.ZROUTER
     val mavy = CustomProviders.MAVY
 
-    val serverAvailable = allowedServerProviders.mapNotNull { id ->
-        if (id in connectedIds) null
-        else all.firstOrNull { it.id == id } ?: AllProvider(
-            id = id,
-            name = when (id) {
-                "opencode" -> "OpenCode"
-                "opencode-go" -> "OpenCode Go"
-                "google" -> "Google"
-                else -> id
-            },
-        )
+    val serverAvailable = buildList {
+        curatedServerProviders.forEach { id ->
+            if (id !in connectedIds) {
+                add(all.firstOrNull { it.id == id } ?: AllProvider(
+                    id = id,
+                    name = when (id) {
+                        "opencode" -> "OpenCode"
+                        "opencode-go" -> "OpenCode Go"
+                        "google" -> "Google"
+                        else -> id
+                    },
+                ))
+            }
+        }
+        all.filter { it.id !in connectedIds && it.id !in curatedServerProviders }
+            .sortedBy { it.name.lowercase() }
+            .forEach { add(it) }
     }
 
     Column(Modifier.fillMaxSize().screenBackdrop("ProvidersScreen1")) {
