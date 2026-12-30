@@ -297,7 +297,12 @@ class RuntimeController(
      * keeps only the latest build of each package, so once the pin is gone from every mirror the
      * build is looked up in the repo's own index and its sha-256 is taken from there.
      */
-    private fun installTermuxDeb(pinned: Deb, usrRoot: File, say: (String) -> Unit = ::logLine) {
+    private fun installTermuxDeb(
+        pinned: Deb,
+        usrRoot: File,
+        say: (String) -> Unit = ::logLine,
+        progress: (String, Float?, String) -> Unit = ::step,
+    ) {
         // A key file alone is not proof: an install killed mid-extraction leaves some files
         // behind, and the old check then called the package installed forever, so the missing
         // libraries were never restored and the server kept failing to start.
@@ -309,14 +314,16 @@ class RuntimeController(
         val markerVersion = runCatching { marker.readText().trim() }.getOrNull()
         val keyPresent = debKeyFilePresent(pinned.name, usrRoot)
         val indexed = runCatching { viaIndex.readText().trim() }.getOrNull()
-        val haveIndexed = keyPresent && markerVersion != null && indexed == "${pinned.sha}->$markerVersion"
+        // Marker + index link are written only after a complete unpack; a package resolved from the
+        // repo index (no key file rule) is done when both match the sha that was unpacked.
+        val haveIndexed = markerVersion != null && indexed == "${pinned.sha}->$markerVersion"
         if (haveIndexed || !debNeedsInstall(markerVersion, pinned.sha, keyPresent)) {
             say("termux ${pinned.name}: already installed"); return
         }
         fun download(d: Deb): File {
-            step("Downloading ${d.name}", 0f)
+            progress("Downloading ${d.name}", 0f, "")
             val f = File(paths.downloads, "${d.name}-${d.sha.take(8)}.deb")
-            Downloader.fetch(d.urls, f, d.sha) { done, total -> step("Downloading ${d.name}", frac(done, total), mb(done, total)) }
+            Downloader.fetch(d.urls, f, d.sha) { done, total -> progress("Downloading ${d.name}", frac(done, total), mb(done, total)) }
             return f
         }
         var deb = pinned
@@ -337,8 +344,8 @@ class RuntimeController(
             deb = Deb(pinned.name, latest.path, latest.sha256)
             download(deb)
         }
-        step("Installing ${deb.name}", 0f)
-        val r = DebExtractor.extract(f, paths.nativeUsr) { d, t -> step("Installing ${deb.name}", frac(d, t)) }
+        progress("Installing ${deb.name}", 0f, "")
+        val r = DebExtractor.extract(f, paths.nativeUsr) { d, t -> progress("Installing ${deb.name}", frac(d, t), "") }
         // Written only after a complete unpack. A killed install leaves files but no marker, so
         // the next run extracts the package again instead of trusting a half-written tree.
         marker.writeText(deb.sha)
@@ -773,9 +780,8 @@ class RuntimeController(
         }
         val usrRoot = File(paths.nativeUsr, "data/data/com.termux/files/usr")
         val wanted = listOf("git", "ripgrep", "curl", "openssh", "python", "jq", "fd", "tree", "unzip", "zip", "make", "nodejs-lts")
-        val prev = state.value
         try {
-            onLine("runtime ready: ${paths.nativeReady} · prefix: ${paths.nativeUsr.path}")
+            onLine("runtime ready · prefix: ${usrRoot.path}")
             onLine("Reading the Termux package index…")
             val index = termuxIndex ?: TermuxIndex.fetch(TERMUX_HOSTS).also { termuxIndex = it }
             // Post-order walk: a package is installed after all of its dependencies.
@@ -790,25 +796,50 @@ class RuntimeController(
             for (name in wanted) {
                 if (index.containsKey(name)) visit(name) else onLine("not in the Termux repo: $name (skipped)")
             }
-            onLine("packages to install: ${order.size} (${wanted.joinToString(", ")})")
+            onLine("${order.size} packages to process")
+            // Progress goes to the terminal sheet only. The global runtime state drives the setup
+            // screen: changing it here replaced the whole app and closed this console mid-install.
+            var lastProgress = ""
+            val progress: (String, Float?, String) -> Unit = { name, p, detail ->
+                val pct = p?.let { (it * 100).toInt() }
+                val text = "  $name" + (pct?.let { " $it%" } ?: "") + (if (detail.isNotEmpty()) " ($detail)" else "")
+                if (text != lastProgress) { lastProgress = text; onLine(text) }
+            }
+            var failed = 0
             for (name in order) {
                 try {
-                    onLine("--- $name ---")
-                    installTermuxDeb(Deb(name, "", "latest"), usrRoot, onLine)
+                    installTermuxDeb(Deb(name, "", "latest"), usrRoot, onLine, progress)
                 } catch (e: Exception) {
-                    onLine("$name: failed (${e.javaClass.simpleName}: ${e.message})")
+                    failed++
+                    onLine("$name: FAILED (${e.javaClass.simpleName}: ${e.message})")
                     logLine("dev tools failed at $name: ${e.stackTraceToString()}")
-                    throw e
                 }
+            }
+            if (failed > 0) {
+                onLine("Finished with $failed failed package(s)")
+                return@withContext 1
+            }
+            // Show what really landed, not only what was requested.
+            val missing = wanted.filterNot { pkg ->
+                val bin = when (pkg) {
+                    "ripgrep" -> "rg"
+                    "python" -> "python3"
+                    else -> pkg
+                }
+                File(usrRoot, "bin/$bin").isFile ||
+                    (pkg == "python" && File(usrRoot, "bin/python").isFile) ||
+                    (pkg == "openssh" && File(usrRoot, "bin/ssh").isFile)
+            }
+            if (missing.isNotEmpty()) {
+                onLine("Missing binaries after install: ${missing.joinToString(", ")}")
+                return@withContext 1
             }
             onLine("Installed: ${wanted.joinToString(", ")}")
             0
         } catch (e: Exception) {
             onLine("Failed: ${e.javaClass.simpleName}: ${e.message ?: "(no message)"}")
+            logLine("dev tools failed: ${e.stackTraceToString()}")
             1
-        } finally {
-            // The install helpers update the server state; tools must not look like a server install.
-            state.value = prev
         }
     }
 
