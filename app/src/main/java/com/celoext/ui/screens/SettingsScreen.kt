@@ -96,6 +96,24 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                 )
             }
 
+            SectionLabel("Account")
+            SettingsGroup {
+                SettingsRow(
+                    "Profile",
+                    subtitle = prefs.userName.ifBlank { "Name, photo and preferences" },
+                    icon = Ic.User,
+                    chevron = true,
+                    onClick = { nav.push(Route.Profile) },
+                )
+                SettingsRow(
+                    "GitHub",
+                    subtitle = prefs.githubLogin.ifBlank { "Sign in with GitHub for git and gh" }.let { if (prefs.githubLogin.isBlank()) it else "@$it" },
+                    icon = Ic.GitHub,
+                    chevron = true,
+                    onClick = { nav.push(Route.GitHub) },
+                )
+            }
+
             SectionLabel("Runtime")
             SettingsGroup {
                 SettingsRow("Local server", subtitle = serverText, icon = Ic.Server, chevron = true, onClick = { nav.push(Route.Server) })
