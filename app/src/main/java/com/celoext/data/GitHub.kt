@@ -103,20 +103,32 @@ object GitHub {
 
         state.value = State.Working("Installing git and GitHub CLI")
         val log = StringBuilder()
-        val install = "command -v git >/dev/null && command -v gh >/dev/null || (apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git gh ca-certificates)"
-        var rc = Graph.runtime.runGuest(listOf("/bin/bash", "-lc", install), timeoutSec = 1200) { line ->
-            log.appendLine(line); state.value = State.Working("Installing git and GitHub CLI", line.take(80))
+        val hasTools = Graph.runtime.runShell(
+            listOf("/system/bin/sh", "-c", "command -v git >/dev/null && command -v gh >/dev/null"),
+            timeoutSec = 30,
+        )
+        var rc = hasTools
+        if (hasTools != 0) {
+            rc = Graph.runtime.installDevTools { line ->
+                log.appendLine(line); state.value = State.Working("Installing git and GitHub CLI", line.take(80))
+            }
         }
         if (rc != 0) error("Could not install git and gh:\n" + log.lines().takeLast(4).joinToString("\n"))
 
         state.value = State.Working("Signing in gh and git")
         val conf = """
-            printf %s "${'$'}GH_T" | gh auth login --hostname github.com --git-protocol https --with-token && gh auth setup-git --hostname github.com &&
-            git config --global user.name "${'$'}GIT_NAME" && git config --global user.email "${'$'}GIT_EMAIL" &&
-            git config --global init.defaultBranch main && git config --global pull.rebase false
+            printf %s "${'$'}GH_T" | gh auth login --hostname github.com --git-protocol https --with-token &&
+            gh auth setup-git --hostname github.com &&
+            git config --global user.name "${'$'}GIT_NAME" &&
+            git config --global user.email "${'$'}GIT_EMAIL" &&
+            git config --global init.defaultBranch main &&
+            git config --global pull.rebase false
         """.trimIndent()
         log.clear()
-        rc = Graph.runtime.runGuest(listOf("/bin/bash", "-lc", conf), extraEnv = mapOf("GH_T" to token, "GIT_NAME" to name, "GIT_EMAIL" to email)) { log.appendLine(it) }
+        rc = Graph.runtime.runShell(
+            listOf("/system/bin/sh", "-c", conf),
+            extraEnv = mapOf("GH_T" to token, "GIT_NAME" to name, "GIT_EMAIL" to email),
+        ) { log.appendLine(it) }
         if (rc != 0) error("gh did not accept the sign-in:\n" + log.lines().takeLast(4).joinToString("\n"))
 
         Graph.prefs.githubLogin = login
@@ -129,7 +141,7 @@ object GitHub {
     fun cancel() { state.value = State.Idle }
 
     suspend fun signOut() {
-        runCatching { Graph.runtime.runGuest(listOf("/bin/bash", "-lc", "gh auth logout --hostname github.com </dev/null; git config --global --unset credential.https://github.com.helper; true")) }
+        runCatching { Graph.runtime.runShell(listOf("/system/bin/sh", "-c", "gh auth logout --hostname github.com </dev/null; git config --global --unset credential.https://github.com.helper; true")) }
         Graph.prefs.githubLogin = ""
         Graph.prefs.githubName = ""
         Graph.prefs.githubAvatar = ""
@@ -139,7 +151,7 @@ object GitHub {
     /** Who commits are signed by now (from the environment's git config). */
     suspend fun gitIdentity(): Pair<String, String>? {
         val out = StringBuilder()
-        val rc = runCatching { Graph.runtime.runGuest(listOf("/bin/bash", "-lc", "git config --global user.name; git config --global user.email"), timeoutSec = 30) { out.appendLine(it) } }.getOrDefault(-1)
+        val rc = runCatching { Graph.runtime.runShell(listOf("/system/bin/sh", "-c", "git config --global user.name; git config --global user.email"), timeoutSec = 30) { out.appendLine(it) } }.getOrDefault(-1)
         val l = out.lines().map { it.trim() }.filter { it.isNotEmpty() }
         return if (rc == 0 && l.size >= 2) l[0] to l[1] else null
     }

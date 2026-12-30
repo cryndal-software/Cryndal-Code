@@ -497,13 +497,14 @@ class RuntimeController(
         "OPENCODE_DISABLE_AUTOUPDATE" to "true",
     )
 
-    /** Runs a native binary directly (bun etc.): same guardrails as runGuest, no proot. */
-    private suspend fun runNative(
+    /** Runs a command in the native Termux environment (git, gh, shell tools), no proot. */
+    suspend fun runShell(
         argv: List<String>,
         timeoutSec: Long = 120,
+        extraEnv: Map<String, String> = emptyMap(),
         onLine: (String) -> Unit = {},
     ): Int = withContext(Dispatchers.IO) {
-        val env = nativeEnv()
+        val env = nativeEnv() + extraEnv
         val (p, viaRoot) = Root.spawnWithFallback(argv, env, paths.nativeHome.path) { pb -> pb.environment().putAll(env); pb.redirectErrorStream(true) }
         if (viaRoot) logLine("started through su (root)")
         val rd = launch { runCatching { p.inputStream.bufferedReader().forEachLine { onLine(it); logLine(it) } } }
@@ -512,6 +513,13 @@ class RuntimeController(
         rd.join()
         p.exitValue()
     }
+
+    /** Runs a native binary directly (bun etc.): same guardrails as runGuest, no proot. */
+    private suspend fun runNative(
+        argv: List<String>,
+        timeoutSec: Long = 120,
+        onLine: (String) -> Unit = {},
+    ): Int = runShell(argv, timeoutSec, onLine = onLine)
 
     private suspend fun nativeSmokeTest() {
         step("Checking startup", null)
@@ -811,7 +819,7 @@ class RuntimeController(
             return@withContext 1
         }
         val usrRoot = File(paths.nativeUsr, "data/data/com.termux/files/usr")
-        val wanted = listOf("git", "ripgrep", "curl", "openssh", "python", "jq", "fd", "tree", "unzip", "zip", "make", "nodejs-lts")
+        val wanted = listOf("git", "gh", "ripgrep", "curl", "openssh", "python", "jq", "fd", "tree", "unzip", "zip", "make", "nodejs-lts")
         try {
             onLine("runtime ready · prefix: ${usrRoot.path}")
             onLine("Reading the Termux package index…")
