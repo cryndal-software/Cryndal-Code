@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg_dark">#FF141414</color>
-    <color name="ic_bg_look_cloud">#232428</color>
+    <color name="ic_bg_look_cloud">#0B1220</color>
     <color name="surface_light">#FFFEF7FF</color>
 </resources>

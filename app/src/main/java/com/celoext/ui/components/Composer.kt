@@ -114,7 +114,7 @@ fun ComposerHost(
     onSend: () -> Unit,
     onStop: () -> Unit,
     sessionId: String? = null,
-    placeholder: String = "Chat with CeloAgent…",
+    placeholder: String = "Chat with Cryndal Code…",
     dashed: Boolean = false,
     modifier: Modifier = Modifier,
     onVoice: (() -> Unit)? = null,
@@ -163,7 +163,7 @@ fun ComposerHost(
 
     Column(modifier) {
     SlashMenu(state, nav)
-    // skills and commands in the text in the accent color (dim blue in CeloAgents)
+    // skills and commands in the text in the accent color (dim blue in Cryndal Code)
     val known by Graph.catalog.commands.collectAsState()
     val names = remember(known) { known.map { it.name }.toSet() }
     val skillColors = remember(names, c.accent) { SkillHighlight(names, c.accent) }

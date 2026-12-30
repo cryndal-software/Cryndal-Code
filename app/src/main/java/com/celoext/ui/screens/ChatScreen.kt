@@ -296,7 +296,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                             )
                             // while the agent works you can go play with the mascot
                             if (busy && Oc.look.id == "cloud") Txt(
-                                "Play with CeloAgents while you wait ›", size = 13.sp, color = c.textDim,
+                                "Play with Cryndal Code while you wait ›", size = 13.sp, color = c.textDim,
                                 modifier = Modifier.clip(Oc.round(8.dp)).clickable { nav.push(com.celoext.ui.Route.Mascot) }.padding(vertical = 4.dp),
                             )
                             retries[id]?.let { RetryCard(it, nav, onStop = { scope.launch { runCatching { Graph.api.abort(id, chat.directory) } } }) }
@@ -346,7 +346,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                 Box(Modifier.navigationBarsPadding()) {
                     ComposerHost(
                         state = state, nav = nav, busy = busy || sendingNow, sessionId = id,
-                        placeholder = if (sendingNow) "Sending…" else if (editing != null) "Edit your message" else "Reply to CeloAgent…",
+                        placeholder = if (sendingNow) "Sending…" else if (editing != null) "Edit your message" else "Reply to Cryndal Code…",
                         dashed = incognito,
                         onSend = {
                             val text = state.text.trim()

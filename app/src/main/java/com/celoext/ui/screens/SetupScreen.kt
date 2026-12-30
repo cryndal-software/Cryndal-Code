@@ -37,7 +37,7 @@ import com.celoext.ui.theme.Oc
 import com.celoext.ui.theme.screenBackdrop
 import kotlinx.coroutines.launch
 
-/** First launch: install native CeloAgent runtime and CLI tools (no Ubuntu rootfs). */
+/** First launch: install native Cryndal Code runtime and CLI tools (no Ubuntu rootfs). */
 @Composable
 fun SetupScreen(rt: RuntimeState) {
     val c = Oc.c
@@ -55,7 +55,7 @@ fun SetupScreen(rt: RuntimeState) {
             Ico(Ic.Sparkle, tint = Color.White, size = 36.dp)
         }
         Spacer(Modifier.height(24.dp))
-        Heading("CeloAgent", size = 32.sp, align = TextAlign.Center)
+        Heading("Cryndal Code", size = 32.sp, align = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         Txt(
             "100% Native Android AI Coding Agent",
@@ -87,11 +87,11 @@ fun SetupScreen(rt: RuntimeState) {
                 }
                 else -> {
                     Txt(
-                        "Installs native bun, Node.js, Python, Java/Smali/APK tools, and CeloAgent runtime directly on your phone — no Ubuntu container needed (~400 MB free space).",
+                        "Installs native bun, Node.js, Python, Java/Smali/APK tools, and Cryndal Code runtime directly on your phone — no Ubuntu container needed (~400 MB free space).",
                         size = 14.sp, color = c.textDim, align = TextAlign.Center, lineHeight = 20.sp,
                     )
                     Spacer(Modifier.height(20.dp))
-                    Pill("Set up CeloAgent", { scope.launch { Graph.runtime.install() } }, modifier = Modifier.fillMaxWidth())
+                    Pill("Set up Cryndal Code", { scope.launch { Graph.runtime.install() } }, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

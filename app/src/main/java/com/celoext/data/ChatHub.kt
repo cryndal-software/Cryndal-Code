@@ -393,7 +393,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
         // fresh memory goes into the instructions before the request (the agent may have changed it in the last reply)
         if (prefs.memoryEnabled && !Graph.devices.isRemote) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Memory.sync() }
         try {
-            val attParts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { atts.map { Attachments.toPart(ctx, it, dir) } }
+            val attParts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { atts.flatMap { Attachments.toParts(ctx, it, dir) } }
             val parts = buildJsonArray {
                 if (text.isNotBlank() || (keepParts.isEmpty() && attParts.isEmpty())) add(buildJsonObject { put("type", "text"); put("text", text) })
                 keepParts.forEach { add(it) }
@@ -401,7 +401,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
             }
             // agent team: helpers in the config and a note to the main agent on how to use them
             val team = if (Team.on) { Team.sync(); Team.instruction() } else null
-            // in the CeloAgents look the agent is the CeloAgents cloud (Persona), unless turned off
+            // in the Cryndal Code look the agent is the Cryndal Code cloud (Persona), unless turned off
             // anonymous chat: tell the agent not to remember anything from it
             val anon = if (isIncognito(sessionId)) "This is an anonymous chat. Do not save anything from it to memory, notes or files outside the task." else null
             sending.update { it + 1 }

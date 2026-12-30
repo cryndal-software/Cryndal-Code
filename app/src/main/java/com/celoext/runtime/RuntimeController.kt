@@ -106,7 +106,7 @@ class RuntimeController(
     private val supervising = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun logLine(s: String) {
-        android.util.Log.w("CeloOC", s)
+        android.util.Log.w("CryndalOC", s)
         log.update { (it + s).takeLast(600) }
     }
 

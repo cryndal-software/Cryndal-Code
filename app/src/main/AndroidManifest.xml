@@ -34,11 +34,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustResize">
             <!-- "Share" from any app: text, links, images and files become a task -->
-            <!-- QR code for connecting to a computer: celoagents://connect?n=…&u=…&p=… -->
+            <!-- QR code for connecting to a computer: cryndalcode://connect?n=…&u=…&p=… (old schemes stay for compatibility) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cryndalcode" android:host="connect" />
                 <data android:scheme="celoagents" android:host="connect" />
                 <data android:scheme="cl0udly" android:host="connect" />
             </intent-filter>
