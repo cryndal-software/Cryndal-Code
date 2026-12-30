@@ -29,7 +29,7 @@ class ServerProcessTest {
 
     @Test fun anotherBunProcessDoesNotMatch() {
         assertFalse(isServerCommand("bun /data/data/com.termux/files/home/script.js", bin))
-        assertFalse(isServerCommand("node /opt/9router/app/custom-server.js", bin))
+        assertFalse(isServerCommand("node /opt/other-server/app/custom-server.js", bin))
     }
 
     @Test fun anEmptyCommandLineDoesNotMatch() {
