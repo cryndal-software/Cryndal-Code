@@ -148,7 +148,7 @@ object CustomProviders {
             namespace = if (p.legacy) "provider" else "providers",
             extra = if (p.legacy) JSONObject().put("model", "${p.id}/$model") else null,
         )
-        runCatching { Graph.api.setApiKey(p.id, key) }
+        // The key is already inside the provider block; no separate integration credential needed.
         runCatching { Graph.api.disposeAll() }
         runCatching { Graph.catalog.refresh() }
         FreeModels.finish(p.id, model)
