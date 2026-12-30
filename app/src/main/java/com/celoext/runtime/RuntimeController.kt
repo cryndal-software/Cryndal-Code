@@ -101,6 +101,7 @@ class RuntimeController(
     private val proot = ProotCommand(paths, prefs)
     @Volatile private var process: Process? = null
     @Volatile private var stopRequested = false
+    @Volatile private var activeBundle: BundleRelease? = null
     private val ops = RuntimeOps()
     private val supervising = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -132,7 +133,7 @@ class RuntimeController(
             tryInstallLatestOpenCode()
             nativeSmokeTest()
             // Written only after the bundle starts: a bundle that cannot run is replaced on the next try.
-            paths.bundleVersionFile.writeText(OCT_VERSION)
+            paths.bundleVersionFile.writeText(activeBundle?.version ?: OCT_VERSION)
 
             prefs.runtimeReady = true
             state.value = RuntimeState.Stopped
@@ -170,62 +171,49 @@ class RuntimeController(
      * Everything is downloaded with pinned sha-256s and unpacked with our own extractors.
      */
     private fun installNative() {
+        // Look up the newest Android bundle first: package names and versions move, and a fresh
+        // install must not depend on one pinned release still existing. The pinned build stays as
+        // a verified fallback when GitHub or the checksum lookup fails.
+        val release = resolveBundle(OCT_VERSION, OCT_SHA, ::octUrl).also { activeBundle = it }
         // Redo a bundle that is missing, was extracted but never fully patched (an earlier install
         // died half way), or came from an older opencode-termux release. The old check only looked
-        // at the launcher, so a new OCT_VERSION in an app update never replaced the old bundle.
+        // at the launcher, so a new version in an app update never replaced the old bundle.
         val bundleVersion = runCatching { paths.bundleVersionFile.readText().trim() }.getOrNull()
-        val needsBundle = bundleNeedsInstall(
+        fun needs(version: String) = bundleNeedsInstall(
             binExists = paths.opencodeNativeBin.isFile,
             indexExists = File(paths.opencodeBundle, "index.js").isFile,
             hasPlaceholders = bundleHasPlaceholders(),
             installedVersion = bundleVersion,
-            wantedVersion = OCT_VERSION,
+            wantedVersion = version,
         )
-        if (needsBundle) {
-            if (paths.bundleDir.exists()) logLine("bundle: replacing ${bundleVersion ?: "unknown version"} with $OCT_VERSION")
-            step("Downloading OpenCode", 0f)
-            val tgz = File(paths.downloads, "opencode-native-$OCT_VERSION.tar.gz")
-            Downloader.fetch(octUrl(OCT_VERSION), tgz, OCT_SHA) { d, t -> step("Downloading OpenCode", frac(d, t), mb(d, t)) }
-            step("Installing OpenCode", 0f)
-            paths.bundleDir.deleteRecursively()
-            TarExtractor.extract(tgz, paths.bundleDir) { d, t -> step("Installing OpenCode", frac(d, t)) }
-            tgz.delete()
-            // The bundle is built against @TERMUX_PREFIX@ so one artefact fits every Termux
-            // prefix; point it at our own directory instead (same as the upstream installer).
-            val marker = "@TERMUX_PREFIX@/lib/opencode"
-            val ours = paths.opencodeBundle.path
-            var patched = 0
-            // Never rewrite binaries (bundleFiles skips .so/.node/.bin). ISO-8859-1 maps every byte to one char,
-            // so a file that isn't valid UTF-8 still comes back byte for byte except for the replaced marker.
-            bundleFiles().forEach { f ->
-                val text = runCatching { String(f.readBytes(), Charsets.ISO_8859_1) }.getOrNull() ?: return@forEach
-                if (text.contains(marker)) {
-                    f.writeBytes(text.replace(marker, ours).toByteArray(Charsets.ISO_8859_1))
-                    patched++
-                }
+        if (needs(release.version)) {
+            logLine("bundle: selected OpenCode ${release.version} (${release.assetName}, ${if (release.dynamic) "latest" else "pinned"})")
+            try {
+                downloadBundle(release, bundleVersion)
+            } catch (e: Exception) {
+                if (!release.dynamic) throw e
+                logLine("bundle ${release.version} failed (${e.message}); falling back to pinned $OCT_VERSION")
+                val fallback = BundleRelease(
+                    OCT_VERSION,
+                    "opencode-$OCT_VERSION-android-aarch64-bundle.tar.gz",
+                    octUrl(OCT_VERSION),
+                    OCT_SHA,
+                ).also { activeBundle = it }
+                if (needs(fallback.version)) downloadBundle(fallback, bundleVersion)
             }
-            logLine("bundle: patched $patched files from @TERMUX_PREFIX@ to ${paths.bundleDir.path}")
-            if (bundleHasPlaceholders()) error("Release bundle still contains placeholder paths; it cannot run here")
-            // The launcher ships with a Termux shebang; Android's /system/bin/sh is the equivalent here.
-            val launcher = paths.opencodeNativeBin
-            val shebang = "#!/system/bin/sh\n"
-            runCatching {
-                val text = launcher.readText()
-                if (text.startsWith("#!/data/data/com.termux")) launcher.writeText(shebang + text.substringAfter('\n'))
-            }
-            if (runCatching { launcher.readText().startsWith("#!/system/bin/sh") }.getOrDefault(false)) {
-                logLine("launcher: shebang patched to /system/bin/sh")
-            } else {
-                // Unexpected launcher layout: bypass the script at runtime and exec bun directly.
-                logLine("launcher: unexpected format, the server will exec bun directly")
-            }
-            launcher.setExecutable(true, false)
         }
         // The Termux packages the bundle runs on. Nothing here is apt: pure downloads + unzip.
+        // Dependencies come from the live repo index so a newer bun/libicu pulls in whatever it
+        // now needs (libc++ was missing before) instead of failing at startup.
         val usrRoot = File(paths.nativeUsr, "data/data/com.termux/files/usr")
         paths.debMarkers.mkdirs()
-        termuxIndex = null
-        for (pinned in TERMUX_DEBS) {
+        val index = runCatching { TermuxIndex.fetch(TERMUX_HOSTS) }.getOrElse {
+            logLine("termux index unavailable (${it.message}); using pinned builds only")
+            emptyMap()
+        }
+        termuxIndex = index.takeIf { it.isNotEmpty() }
+        for (name in termuxInstallOrder(index, TERMUX_DEBS.map { it.name })) {
+            val pinned = TERMUX_DEBS.firstOrNull { it.name == name } ?: Deb(name, "", "latest")
             try {
                 installTermuxDeb(pinned, usrRoot)
             } catch (e: Exception) {
@@ -242,7 +230,49 @@ class RuntimeController(
         paths.nativeHome.resolve(".config/opencode").mkdirs()
         paths.nativeHome.resolve("uploads").mkdirs()
         paths.nativeHome.resolve("outbox").mkdirs()
-        prefs.opencodeVersion = OCT_VERSION
+        prefs.opencodeVersion = activeBundle?.version ?: OCT_VERSION
+    }
+
+    /** Downloads, unpacks and patches one OpenCode bundle release into the native home. */
+    private fun downloadBundle(release: BundleRelease, previousVersion: String?) {
+        if (paths.bundleDir.exists()) logLine("bundle: replacing ${previousVersion ?: "unknown version"} with ${release.version}")
+        step("Downloading OpenCode", 0f)
+        val tgz = File(paths.downloads, "opencode-native-${release.version}.tar.gz")
+        Downloader.fetch(release.url, tgz, release.sha256) { d, t -> step("Downloading OpenCode", frac(d, t), mb(d, t)) }
+        step("Installing OpenCode", 0f)
+        paths.bundleDir.deleteRecursively()
+        TarExtractor.extract(tgz, paths.bundleDir) { d, t -> step("Installing OpenCode", frac(d, t)) }
+        tgz.delete()
+        // The bundle is built against @TERMUX_PREFIX@ so one artefact fits every Termux
+        // prefix; point it at our own directory instead (same as the upstream installer).
+        val marker = "@TERMUX_PREFIX@/lib/opencode"
+        val ours = paths.opencodeBundle.path
+        var patched = 0
+        // Never rewrite binaries (bundleFiles skips .so/.node/.bin). ISO-8859-1 maps every byte to one char,
+        // so a file that isn't valid UTF-8 still comes back byte for byte except for the replaced marker.
+        bundleFiles().forEach { f ->
+            val text = runCatching { String(f.readBytes(), Charsets.ISO_8859_1) }.getOrNull() ?: return@forEach
+            if (text.contains(marker)) {
+                f.writeBytes(text.replace(marker, ours).toByteArray(Charsets.ISO_8859_1))
+                patched++
+            }
+        }
+        logLine("bundle: patched $patched files from @TERMUX_PREFIX@ to ${paths.bundleDir.path}")
+        if (bundleHasPlaceholders()) error("Release bundle still contains placeholder paths; it cannot run here")
+        // The launcher ships with a Termux shebang; Android's /system/bin/sh is the equivalent here.
+        val launcher = paths.opencodeNativeBin
+        val shebang = "#!/system/bin/sh\n"
+        runCatching {
+            val text = launcher.readText()
+            if (text.startsWith("#!/data/data/com.termux")) launcher.writeText(shebang + text.substringAfter('\n'))
+        }
+        if (runCatching { launcher.readText().startsWith("#!/system/bin/sh") }.getOrDefault(false)) {
+            logLine("launcher: shebang patched to /system/bin/sh")
+        } else {
+            // Unexpected launcher layout: bypass the script at runtime and exec bun directly.
+            logLine("launcher: unexpected format, the server will exec bun directly")
+        }
+        launcher.setExecutable(true, false)
     }
 
     /**
@@ -335,9 +365,10 @@ class RuntimeController(
             download(deb)
         } else try {
             download(pinned)
-        } catch (e: IllegalStateException) {
-            if (!isGone(e)) throw e
-            say("termux ${pinned.name}: pinned build is gone (${e.message}); checking the repo index")
+        } catch (e: Exception) {
+            // Any failure of the pinned download (404/410/403, bad checksum, dropped mirror) tries the
+            // live index: Termux keeps only the newest build, so the pin is expected to expire.
+            say("termux ${pinned.name}: pinned build unavailable (${e.message}); checking the repo index")
             val index = termuxIndex ?: TermuxIndex.fetch(TERMUX_HOSTS).also { termuxIndex = it }
             val latest = index[pinned.name] ?: throw e
             say("termux ${pinned.name}: using ${latest.version} from the repo index")
@@ -382,6 +413,7 @@ class RuntimeController(
     private fun debKeyFilePresent(name: String, usrRoot: File): Boolean = when (name) {
         "bun" -> File(usrRoot, "bin/bun").isFile
         "libicu" -> File(usrRoot, "lib").listFiles()?.any { it.name.startsWith("libicuuc.so.") } == true
+        "libc++" -> File(usrRoot, "lib").listFiles()?.any { it.name.startsWith("libc++_shared.so") } == true
         "ripgrep" -> File(usrRoot, "bin/rg").isFile
         "pcre2" -> File(usrRoot, "lib/libpcre2-8.so").isFile
         "libandroid-support" -> File(usrRoot, "lib/libandroid-support.so").isFile

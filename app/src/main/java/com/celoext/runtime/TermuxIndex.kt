@@ -63,3 +63,21 @@ object TermuxIndex {
         throw IllegalStateException("Termux repo index unavailable: ${last?.message}")
     }
 }
+
+/**
+ * Packages in install order: every dependency present in the index comes before its dependents.
+ * Packages missing from the index are still included so the caller can try its pinned build.
+ */
+internal fun termuxInstallOrder(index: Map<String, TermuxPkg>, wanted: List<String>): List<String> {
+    val order = ArrayList<String>()
+    val visiting = HashSet<String>()
+    val done = HashSet<String>()
+    fun visit(name: String) {
+        if (name in done || !visiting.add(name)) return
+        index[name]?.depends?.filter { index.containsKey(it) }?.forEach(::visit)
+        visiting.remove(name)
+        if (done.add(name)) order.add(name)
+    }
+    wanted.forEach(::visit)
+    return order
+}

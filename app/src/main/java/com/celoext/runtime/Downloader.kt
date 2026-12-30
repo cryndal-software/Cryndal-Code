@@ -145,9 +145,12 @@ object Downloader {
         return null
     }
 
-    fun getText(url: String): String =
-        client.newCall(Request.Builder().url(url).header("User-Agent", "opencode-mobile").build()).execute().use {
+    fun getText(url: String, accept: String? = null): String {
+        val req = Request.Builder().url(url).header("User-Agent", "opencode-mobile")
+            .apply { if (accept != null) header("Accept", accept) }.build()
+        return client.newCall(req).execute().use {
             if (!it.isSuccessful) error("GET $url: HTTP ${it.code}")
             it.body.string()
         }
+    }
 }
