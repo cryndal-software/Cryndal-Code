@@ -1,12 +1,11 @@
 name: Build
 
-# Pull requests and work branches: compile and test, no signing key, no release.
-# main keeps using release.yml, which builds, signs and publishes.
+# Work branches: compile and test, no signing key, no release.
+# Pull requests run ci.yml. main keeps using release.yml, which builds, signs and publishes.
 on:
   push:
     branches-ignore:
       - main
-  pull_request:
 
 permissions:
   contents: read
