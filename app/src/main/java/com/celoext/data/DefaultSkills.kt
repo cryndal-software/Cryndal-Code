@@ -39,14 +39,22 @@ object DefaultSkills {
     )
     private val all = listOf(SLOP, REA, SHARED, LICENSES) + engineering + caveman + ponytail + superpowers
 
-    /** Copies each default skill that wasn't seeded yet. Needs the Ubuntu rootfs: it is wiped when the environment is installed. */
+    /**
+     * Copies each default skill that wasn't seeded yet. The native runtime has no Ubuntu rootfs,
+     * so this must not depend on rootfsReady; skills live in the native home.
+     */
     fun seed() {
-        if (!Graph.paths.rootfsReady) return
         val done = Graph.prefs.seededSkills.split(',').filter { it.isNotBlank() }.toMutableSet()
+        // Older native installs skipped seeding because there was no proot rootfs, yet the prefs
+        // could still say "seeded". An empty skills folder with seeded names means the files are
+        // missing, not that the user deleted all 50 skills: copy them again.
+        val skillsDir = Skills.dir()
+        val hasAnySkill = skillsDir.listFiles { f -> f.isDirectory }?.any { File(it, "SKILL.md").isFile } == true
+        if (done.isNotEmpty() && !hasAnySkill) done.clear()
         var changed = false
         for (name in all) {
             if (name in done) continue
-            val target = File(Skills.dir(), name)
+            val target = File(skillsDir, name)
             val ok = if (target.exists()) true else try {
                 copyAsset("$ASSETS/$name", target)
                 true
