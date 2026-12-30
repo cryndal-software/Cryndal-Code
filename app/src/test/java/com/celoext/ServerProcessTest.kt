@@ -6,10 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Port cleanup kills processes by command line. A server started through su runs as root, so the
- * app can't read its /proc entry; the old scan saw an empty command line and left exactly that
- * process holding the port. The pidof path now reads the command line through su, and this
- * predicate decides what may be killed: other bun processes on the phone must never match.
+ * Port cleanup kills processes by command line. This predicate decides what may be killed:
+ * other bun processes on the phone must never match.
  */
 class ServerProcessTest {
     private val bin = "/data/user/0/com.celoext/files/native/opencode/bin/opencode"

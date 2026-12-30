@@ -91,13 +91,12 @@ object FreeModels {
     }
 
     /** Opens the mode bits on the config folders. The files are app-owned (native home), so chmod
-     *  from the app side; su is the fallback when something else owns them. True when it ran. */
+     *  from the app side. True when it ran. */
     private fun fixConfigPerms(): Boolean = runCatching {
         for (dir in listOf("/root/.config/opencode", "/root/.local/share/opencode")) {
             val f = Graph.paths.host(dir)
             f.mkdirs()
             f.walkTopDown().forEach { runCatching { it.setReadable(true, false); it.setWritable(true, false); it.setExecutable(true, false) } }
-            if (!f.canWrite()) com.celoext.runtime.Root.openForApp(f)
         }
         true
     }.getOrDefault(false)

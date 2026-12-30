@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "opencode-mobile"
+rootProject.name = "Cryndal-Code"
 include(":app")

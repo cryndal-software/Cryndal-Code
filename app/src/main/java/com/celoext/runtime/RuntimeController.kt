@@ -505,8 +505,10 @@ class RuntimeController(
         onLine: (String) -> Unit = {},
     ): Int = withContext(Dispatchers.IO) {
         val env = nativeEnv() + extraEnv
-        val (p, viaRoot) = Root.spawnWithFallback(argv, env, paths.nativeHome.path) { pb -> pb.environment().putAll(env); pb.redirectErrorStream(true) }
-        if (viaRoot) logLine("started through su (root)")
+        val p = ProcessBuilder(argv)
+            .directory(File(paths.nativeHome.path))
+            .also { pb -> pb.environment().putAll(env); pb.redirectErrorStream(true) }
+            .start()
         val rd = launch { runCatching { p.inputStream.bufferedReader().forEachLine { onLine(it); logLine(it) } } }
         val done = try { runInterruptible { p.waitFor(timeoutSec, TimeUnit.SECONDS) } } finally { if (p.isAlive) p.destroyForcibly() }
         if (!done) { rd.cancel(); return@withContext -1 }
@@ -608,15 +610,15 @@ class RuntimeController(
             if (portBusy()) logLine("Port ${prefs.serverPort} is still busy, trying to start anyway")
             val argv = listOf(paths.opencodeNativeBin.path, "serve", "--hostname", "127.0.0.1", "--port", prefs.serverPort)
             val env = nativeEnv() + mapOf("OPENCODE_SERVER_PASSWORD" to prefs.serverPassword)
-            val (p, viaRoot) = try {
-                Root.spawnWithFallback(argv, env, paths.serverPath("/root/work")) { pb ->
-                    pb.environment().putAll(env); pb.redirectErrorStream(true)
-                }
+            val p = try {
+                ProcessBuilder(argv)
+                    .directory(File(paths.serverPath("/root/work")))
+                    .also { pb -> pb.environment().putAll(env); pb.redirectErrorStream(true) }
+                    .start()
             } catch (e: Exception) {
                 state.value = RuntimeState.Crashed("Could not start the server: ${e.message}")
                 return@withContext
             }
-            if (viaRoot) logLine("Server started through su (root)")
             process = p
             val reader = launch { runCatching { p.inputStream.bufferedReader().forEachLine { logLine(it) } } }
             try {
@@ -667,8 +669,7 @@ class RuntimeController(
     /**
      * Free the server port before starting a new server.
      * The previous `opencode serve` (or its bun process after a crash) holds the port, which crashed
-     * every new server with "Is port 4096 in use?". The /proc scan kills them, with su as fallback
-     * for a root-run server this app cannot signal.
+     * every new server with "Is port 4096 in use?". The /proc scan kills them.
      */
     private suspend fun freePort(attempts: Int = 3) {
         for (i in 0 until attempts) {
@@ -677,9 +678,6 @@ class RuntimeController(
                 logLine("Port ${prefs.serverPort} still busy, killing leftover server (attempt ${i + 1})")
                 killLeftoverJava()
                 if (waitPortFree(4_000)) return
-                // A server started through su is invisible to the scan above: ask pidof as root.
-                Root.pidsOf("bun").filter { pid -> isLeftoverServer(pid) }.forEach { Root.kill(it) }
-                if (waitPortFree(2_000)) return
             }
         }
     }
@@ -690,27 +688,13 @@ class RuntimeController(
         return !portBusy()
     }
 
-    /** True when [pid]'s cmdline is one of our server processes (bun running the bundle, or a proot-era leftover). */
-    private fun isLeftoverServer(pid: Int): Boolean = isServerCommand(cmdlineOf(pid), paths.opencodeNativeBin.path)
-
-    /**
-     * The command line of [pid]. Read directly when possible, through su when the process is hidden
-     * from this app (a server that [Root.spawnWithFallback] started as root).
-     */
-    private fun cmdlineOf(pid: Int): String {
-        val direct = directCmdline(pid)
-        return if (direct.isNotEmpty()) direct else Root.cmdlineOf(pid)
-    }
-
     private fun directCmdline(pid: Int): String =
         runCatching { java.io.File("/proc/$pid/cmdline").readBytes().decodeToString() }.getOrDefault("")
             .replace('\u0000', ' ').trim()
 
     /**
-     * Kills leftover server processes found by scanning /proc: the guest processes (and the native
-     * bun) run with this app's UID, so their cmdline is readable and they can be signalled directly.
-     * A root-run server is invisible here; [freePort] finds that one through pidof, and only when
-     * the port is actually stuck.
+     * Kills leftover server processes found by scanning /proc: the native bun runs with this app's
+     * UID, so its cmdline is readable and it can be signalled directly.
      */
     private fun killLeftoverJava() {
         runCatching {
@@ -722,15 +706,12 @@ class RuntimeController(
                 // The bun server cmdline carries the bundle entry (lib/opencode/index.js); the legacy
                 // proot-era binary carried /usr/local/bin/opencode. Nothing else of ours matches.
                 if (isServerCommand(cmd, paths.opencodeNativeBin.path)) {
-                    val killed = runCatching { android.os.Process.killProcess(pid); true }.getOrDefault(false)
-                    if (!killed || isAlive(pid)) Root.kill(pid) // a root-run server answers only to su
+                    runCatching { android.os.Process.killProcess(pid) }
                     logLine("Killed leftover server process $pid: ${cmd.take(120)}")
                 }
             }
         }
     }
-
-    private fun isAlive(pid: Int): Boolean = runCatching { java.io.File("/proc/$pid").exists() }.getOrDefault(false)
 
     /** The user stopped the server: then we don't start it when they come back to the app. */
     @Volatile var userStopped = false
@@ -754,7 +735,7 @@ class RuntimeController(
     fun requestStop() {
         stopRequested = true
         process?.destroy()
-        // in the background: scanning /proc and running su take a moment and this can be called from the main thread
+        // in the background: scanning /proc takes a moment and this can be called from the main thread
         Thread { killLeftoverJava() }.apply { isDaemon = true }.start()
     }
 
