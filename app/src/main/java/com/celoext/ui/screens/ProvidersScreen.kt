@@ -65,6 +65,7 @@ fun ProvidersScreen(nav: Nav) {
     var connect by remember { mutableStateOf<AllProvider?>(null) }
     var disconnect by remember { mutableStateOf<String?>(null) }
     var customSheet by remember { mutableStateOf<CustomProviders.Preset?>(null) }
+    var query by remember { mutableStateOf("") }
 
     suspend fun load() { all = runCatching { Graph.api.allProviders().all }.getOrDefault(emptyList()); loading = false }
     LaunchedEffect(Unit) { load() }
@@ -101,10 +102,22 @@ fun ProvidersScreen(nav: Nav) {
             .sortedBy { it.name.lowercase() }
             .forEach { add(it) }
     }
+    val q = query.trim()
+    fun matches(name: String, id: String) = q.isBlank() || name.contains(q, true) || id.contains(q, true)
+    val visibleServer = serverAvailable.filter { matches(it.name.ifBlank { it.id }, it.id) }
+    val visibleCustom = listOf(xiangphi, dkey, zrouter, mavy)
+        .filter { it.id !in connectedIds && matches(it.name, it.id) }
 
     Column(Modifier.fillMaxSize().screenBackdrop("ProvidersScreen1")) {
         TopBar("Providers", left = { IconBtn(Ic.Back, { nav.pop() }) })
         LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
+            item {
+                OcTextField(
+                    query, { query = it },
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    placeholder = "Search providers",
+                )
+            }
             item { SectionLabel("Connected") }
             item {
                 if (connected.isEmpty()) Txt("Nothing connected yet", Modifier.padding(horizontal = 20.dp), size = 16.sp, color = c.textDim)
@@ -125,22 +138,26 @@ fun ProvidersScreen(nav: Nav) {
                     Modifier.padding(horizontal = 20.dp, vertical = 6.dp), size = 15.sp, color = c.textDim, lineHeight = 21.sp,
                 )
             }
-            item {
+            if (!loading && visibleServer.isEmpty() && visibleCustom.isEmpty() && (q.isNotBlank() || !serverDown)) item {
+                Txt(
+                    if (q.isNotBlank()) "No providers match \"$q\"." else "No more providers to connect.",
+                    Modifier.padding(horizontal = 20.dp, vertical = 12.dp), size = 15.sp, color = c.textDim,
+                )
+            }
+            if (visibleServer.isNotEmpty() || visibleCustom.isNotEmpty()) item {
                 SettingsGroup {
-                    serverAvailable.forEach { p ->
+                    visibleServer.forEach { p ->
                         SettingsRow(p.name.ifBlank { p.id }, subtitle = p.id, icon = Ic.Plus, chevron = true, onClick = { connect = p })
                     }
-                    if (xiangphi.id !in connectedIds) {
-                        SettingsRow(xiangphi.name, subtitle = "api.xingchiapi.com · ${xiangphi.explicitModels.size} GPT models", icon = Ic.Sparkle, chevron = true, onClick = { customSheet = xiangphi })
-                    }
-                    if (dkey.id !in connectedIds) {
-                        SettingsRow(dkey.name, subtitle = "dkey.my.id · ${dkey.explicitModels.size} models", icon = Ic.Key, chevron = true, onClick = { customSheet = dkey })
-                    }
-                    if (zrouter.id !in connectedIds) {
-                        SettingsRow(zrouter.name, subtitle = "api.zrouter.dev · OpenAI-compatible", icon = Ic.Router, chevron = true, onClick = { customSheet = zrouter })
-                    }
-                    if (mavy.id !in connectedIds) {
-                        SettingsRow(mavy.name, subtitle = "bansos.mavy.me · OpenAI-compatible", icon = Ic.Sparkle, chevron = true, onClick = { customSheet = mavy })
+                    visibleCustom.forEach { preset ->
+                        val subtitle = when (preset.id) {
+                            xiangphi.id -> "api.xingchiapi.com · ${preset.explicitModels.size} GPT models"
+                            dkey.id -> "dkey.my.id · ${preset.explicitModels.size} models"
+                            zrouter.id -> "api.zrouter.dev · OpenAI-compatible"
+                            else -> "bansos.mavy.me · OpenAI-compatible"
+                        }
+                        val icon = if (preset.id == dkey.id) Ic.Key else if (preset.id == zrouter.id) Ic.Router else Ic.Sparkle
+                        SettingsRow(preset.name, subtitle = subtitle, icon = icon, chevron = true, onClick = { customSheet = preset })
                     }
                 }
             }
