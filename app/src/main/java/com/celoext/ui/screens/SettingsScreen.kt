@@ -94,6 +94,17 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                     chevron = true,
                     onClick = { nav.push(Route.Memory) },
                 )
+                SettingsRow(
+                    "Team helpers",
+                    subtitle = when (prefs.teamMode) {
+                        "manual" -> "My team · choose helpers and models"
+                        "auto" -> "Automatic · choose helper models"
+                        else -> "Off · choose helpers and models"
+                    },
+                    icon = Ic.Users,
+                    chevron = true,
+                    onClick = { nav.push(Route.Team) },
+                )
             }
 
             SectionLabel("Account")
