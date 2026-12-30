@@ -70,9 +70,9 @@ jobs:
 
           OFFSET=${VERSION_OFFSET:-0}
           VERSION_CODE=$((GITHUB_RUN_NUMBER + OFFSET))
-          FULL_VERSION="$VERSION build ${GITHUB_RUN_NUMBER}"
+          FULL_VERSION="$VERSION"
           SAFE_VERSION="$(echo "$VERSION" | tr -c "A-Za-z0-9._-" "-" | sed -E "s/-+/-/g; s/^-|-$//g")"
-          APK_NAME="Cryndal-Code-${SAFE_VERSION}-${GITHUB_RUN_NUMBER}.apk"
+          APK_NAME="Cryndal-Code-${SAFE_VERSION}.apk"
 
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "FULL_VERSION=$FULL_VERSION" >> "$GITHUB_ENV"
@@ -106,12 +106,11 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           TARGET_REPO: ${{ vars.RELEASE_REPO || github.repository }}
         run: |
-          TAG="v${SAFE_VERSION}-build${GITHUB_RUN_NUMBER}"
-          TITLE="Cryndal Code ${VERSION} (Build ${GITHUB_RUN_NUMBER})"
+          TAG="v${SAFE_VERSION}"
+          TITLE="Cryndal Code ${VERSION}"
 
           NOTES="### Cryndal Code release
           - **Version:** ${VERSION}
-          - **Build:** ${GITHUB_RUN_NUMBER}
           - **Commit:** ${GITHUB_SHA}
           - **Branch:** ${GITHUB_REF_NAME}
 
