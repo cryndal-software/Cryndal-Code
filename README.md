@@ -2,7 +2,7 @@
 
 **Code smarter, anywhere.**
 
-Cryndal Code is a native Android coding agent app: a local OpenCode runtime on your phone, with a native Jetpack Compose UI. Forked from [usermahiro/opencode](https://github.com/usermahiro/opencode) (CeloAgent / OpenCode Mobile) and maintained by [Cryndal Software](https://github.com/cryndal-software).
+Cryndal Code is a native Android coding agent app: a local OpenCode runtime on your phone, with a native Jetpack Compose UI. Forked from [usermahiro/opencode](https://github.com/usermahiro/opencode) (OpenCode Mobile) and maintained by [Cryndal Software](https://github.com/cryndal-software).
 
 - **Package:** `dev.cryndal.code`
 - **Platform:** Android 8+ (arm64)

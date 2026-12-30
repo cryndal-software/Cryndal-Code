@@ -40,35 +40,46 @@ object Attachments {
         }.getOrNull()?.takeIf { it >= 0 }
 
     /**
-     * A prompt part for an attachment. Models only take what they can (images, sometimes PDF);
-     * anything big or non-inline goes onto the environment's disk and the agent is told where.
-     * Never reads a whole file into RAM just to copy it to disk.
+     * Prompt parts for an attachment. Models only take what they can (images, sometimes PDF).
+     * Every local attachment is also saved untouched to the environment disk and the agent is
+     * told the path, so it can inspect or upload the original file even when an inline copy is sent.
      */
-    fun toPart(ctx: Context, a: Attachment, sessionDir: String? = null): JsonObject {
+    fun toParts(ctx: Context, a: Attachment, sessionDir: String? = null): List<JsonObject> {
         val m = com.celoext.Graph.catalog.model(com.celoext.Graph.prefs.providerId, com.celoext.Graph.prefs.modelId)
         val size = sizeOf(ctx, a.uri)
         val wantInline = (a.isImage && m?.supportsImages != false) || (a.mime == "application/pdf" && m?.capabilities?.input?.pdf == true)
-        // Images are always recompressed (output is small). Everything else above the inline cap goes to disk.
         val inline = wantInline && (a.isImage || (size ?: 0) <= MAX_INLINE_BYTES)
-        if (inline) {
-            // Sampling keeps the decode small, but a panorama or a 50 MP photo can still need more
-            // heap than the phone gives us, and send() only catches Exception: an OOM there took the
-            // whole app down. Fall back to the disk path so the message still goes out.
-            val part = runCatching { toFilePart(ctx, a) }
-            part.getOrNull()?.let { return it }
-            if (com.celoext.Graph.devices.isRemote) {
-                throw part.exceptionOrNull() as? Exception ?: java.io.IOException("Could not read ${a.name}")
-            }
-        }
 
         if (com.celoext.Graph.devices.isRemote) {
+            if (inline) {
+                // Sampling keeps the decode small, but a panorama or a 50 MP photo can still need more
+                // heap than the phone gives us, and send() only catches Exception: an OOM there took the
+                // whole app down. Report a clear error; there is no local file for the remote agent.
+                val part = runCatching { toFilePart(ctx, a) }
+                part.getOrNull()?.let { return listOf(it) }
+                throw part.exceptionOrNull() as? Exception ?: java.io.IOException("Could not read ${a.name}")
+            }
             if (!isTextLike(a.mime, a.name)) throw java.io.IOException("Only images and text files can be sent to a remote device")
             val text = ctx.contentResolver.openInputStream(a.uri)!!.use { readBounded(it, 256_001L) }
             if (size != null && size > 256_000) throw java.io.IOException("Only images and text files can be sent to a remote device")
             if (text.size > 256_000) throw java.io.IOException("Only images and text files can be sent to a remote device")
-            return synthetic("<attached-file name=\"${a.name}\" mime=\"${a.mime}\" size=\"${size ?: text.size}\"/>\nContents of ${a.name}:\n```\n${String(text)}\n```")
+            return listOf(synthetic("<attached-file name=\"${attr(a.name)}\" mime=\"${attr(a.mime)}\" size=\"${size ?: text.size}\"/>\nContents of ${a.name}:\n```\n${String(text)}\n```"))
         }
 
+        // Save the original file first: it stays available to the agent for full-resolution
+        // inspection and for uploading to an app or website. The inline image is only a preview copy.
+        val saved = saveToDisk(ctx, a, sessionDir)
+        if (inline) {
+            val part = runCatching { toFilePart(ctx, a) }.getOrNull()
+            if (part != null) return listOf(part, savedNote(saved, a, inline = true))
+        }
+        return listOf(savedNote(saved, a, inline = false))
+    }
+
+    private data class Saved(val name: String, val guest: String, val guestMirror: String, val bytes: Long)
+
+    private fun saveToDisk(ctx: Context, a: Attachment, sessionDir: String?): Saved {
+        val size = sizeOf(ctx, a.uri)
         val dir = com.celoext.Graph.paths.host(UPLOADS).apply { mkdirs() }
         var f = java.io.File(dir, safeName(a.name))
         var i = 2
@@ -102,17 +113,27 @@ object Attachments {
         // The agent (native server) sees the real Android home, not /root: give it the translated path.
         val guest = com.celoext.Graph.paths.serverPath("$UPLOADS/${f.name}")
         val guestMirror = if (mirror.isNotEmpty()) com.celoext.Graph.paths.serverPath(mirror) else ""
+        return Saved(f.name, guest, guestMirror, written)
+    }
+
+    private fun savedNote(saved: Saved, a: Attachment, inline: Boolean): JsonObject {
+        val inlineAttr = if (inline) " inline=\"true\"" else ""
+        val extra = if (a.isImage) " The saved file is the original, full-resolution image; use this file path whenever you need to inspect it or upload/attach it to an app or website." else ""
         return synthetic(
-            "<attached-file path=\"$guest\" name=\"${a.name}\" mime=\"${a.mime}\" size=\"$written\"/>\n" +
-                "The user attached the file ${a.name} (${a.mime}, ${human(written)}). It is saved at $guest" +
-                (if (guestMirror.isNotEmpty()) " (also at $guestMirror)" else "") +
-                " — open it with your tools when needed.",
+            "<attached-file path=\"${attr(saved.guest)}\" name=\"${attr(a.name)}\" mime=\"${attr(a.mime)}\" size=\"${saved.bytes}\"$inlineAttr/>\n" +
+                "The user attached the file ${a.name} (${a.mime}, ${human(saved.bytes)}). It is saved at ${saved.guest}" +
+                (if (saved.guestMirror.isNotEmpty()) " (also at ${saved.guestMirror})" else "") +
+                " — open it with your tools when needed.$extra",
         )
     }
 
     const val UPLOADS = "/root/uploads"
 
     private fun synthetic(text: String) = buildJsonObject { put("type", "text"); put("text", text); put("synthetic", true) }
+
+    private fun attr(s: String) = s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+
+    private fun unattr(s: String) = s.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
     private fun safeName(n: String) = n.replace(Regex("[/\\\\:*?\"<>|]"), "_").ifBlank { "file" }
 
@@ -122,11 +143,16 @@ object Attachments {
     fun human(b: Long) = when { b >= 1_000_000 -> "%.1f MB".format(b / 1e6); b >= 1000 -> "%.0f KB".format(b / 1e3); else -> "$b B" }
 
     /** Synthetic part with an attachment → (name, path); null if it isn't an attachment. */
-    fun parseAttached(text: String): Pair<String, String?>? {
+    fun parseAttached(text: String): Pair<String, String?>? = parseAttachedFile(text)?.let { it.name to it.path }
+
+    data class AttachedFile(val name: String, val path: String?, val mime: String = "", val inline: Boolean = false)
+
+    /** Parses the <attached-file …/> tag, including the inline flag used to hide duplicate chips in the UI. */
+    fun parseAttachedFile(text: String): AttachedFile? {
         if (!text.startsWith("<attached-file ")) return null
         val head = text.substringBefore("/>")
-        fun attr(k: String) = Regex("$k=\"([^\"]*)\"").find(head)?.groupValues?.get(1)
-        return (attr("name") ?: "file") to attr("path")
+        val attrs = Regex("([a-zA-Z_-]+)=\"([^\"]*)\"").findAll(head).associate { it.groupValues[1] to unattr(it.groupValues[2]) }
+        return AttachedFile(attrs["name"] ?: "file", attrs["path"], attrs["mime"] ?: "", attrs["inline"] == "true")
     }
 
     /**

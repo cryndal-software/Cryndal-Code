@@ -102,7 +102,8 @@ fun UserBubble(m: ChatMessage, onImage: (String) -> Unit, onSelect: () -> Unit, 
     val clip = LocalClipboardManager.current
     val images = m.parts.filter(::isImagePart)
     val files = m.parts.filter { it.type == "file" && !isImagePart(it) }.map { (it.raw.str("filename") ?: "file") to null as String? } +
-        m.parts.filter { it.type == "text" }.mapNotNull { com.celoext.data.Attachments.parseAttached(it.text) }
+        m.parts.filter { it.type == "text" }.mapNotNull { com.celoext.data.Attachments.parseAttachedFile(it.text) }
+            .filter { !it.inline }.map { it.name to it.path }
     val text = m.parts.filter { it.type == "text" && it.raw.str("synthetic") != "true" }.joinToString("\n") { it.text }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.End) {

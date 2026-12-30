@@ -72,7 +72,7 @@ fun DrawerContent(nav: Nav, close: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Heading("CeloAgent", size = 26.sp)
+                        Heading("Cryndal Code", size = 26.sp)
                         Txt(
                             Graph.catalog.selectedLabel().ifBlank { "No model selected" },
                             size = 13.sp,

@@ -40,7 +40,7 @@ object CrashLog {
 
     /** Records [e] with a short [where] label ("background", "fatal main", a screen name). */
     fun record(where: String, e: Throwable) {
-        runCatching { Log.e("CeloApp", "$where: ${e.javaClass.simpleName}: ${e.message}", e) }
+        runCatching { Log.e("CryndalCode", "$where: ${e.javaClass.simpleName}: ${e.message}", e) }
         val stack = runCatching { e.stackTraceToString().take(MAX_STACK_CHARS).trimEnd() }.getOrDefault("(no stack trace)")
         synchronized(lock) {
             val text = buildString {
@@ -59,7 +59,7 @@ object CrashLog {
      * retried. No stack trace: the point is what happened, not where it was thrown.
      */
     fun note(where: String, message: String) {
-        runCatching { Log.w("CeloApp", "$where: $message") }
+        runCatching { Log.w("CryndalCode", "$where: $message") }
         synchronized(lock) {
             val text = "${stamp.format(Date())} $where: $message"
             lines.value = (lines.value + text).takeLast(MAX_ENTRIES)
