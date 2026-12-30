@@ -42,11 +42,11 @@ class Catalog(private val api: OpenCodeApi, private val prefs: Prefs, private va
 
     suspend fun refresh() {
         runCatching {
-            val r = api.connectedProviders()
+            val r = awaitConnectedProviders()
             // Server warming up returns [] for a few seconds. Never wipe a good list with an empty one,
             // but when the server answers for real its list is authoritative: a provider that is gone
             // (disconnected) has to disappear from here at once, or Disconnect looks like it does nothing.
-            if (r.providers.isNotEmpty()) {
+            if (r != null && r.providers.isNotEmpty()) {
                 providers.value = r.providers.sortedWith(compareBy({ rank(it.id) }, { it.name }))
                 defaults = r.default.ifEmpty { defaults }
                 loaded.value = true
@@ -71,6 +71,25 @@ class Catalog(private val api: OpenCodeApi, private val prefs: Prefs, private va
             }, { it.name }))
         }
         ensureSelection()
+    }
+
+    /**
+     * OpenCode 2.6+ answers /api/info before its provider/model snapshot has settled: the first
+     * /api/provider and /api/model calls can return an empty list for a moment. Retry until models
+     * show up instead of locking in an empty catalog until the next app restart.
+     */
+    private suspend fun awaitConnectedProviders(timeoutMs: Long = 15_000): com.celoext.api.ProvidersResponse? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var wait = 250L
+        var last: com.celoext.api.ProvidersResponse? = null
+        while (true) {
+            val r = runCatching { api.connectedProviders() }.getOrNull()
+            if (r != null) last = r
+            if (r != null && catalogReady(r.providers)) return r
+            if (System.currentTimeMillis() >= deadline) return last
+            kotlinx.coroutines.delay(wait)
+            wait = (wait * 2).coerceAtMost(1_500L)
+        }
     }
 
     private fun rank(id: String) = when (id) { "opencode" -> 0; "opencode-go" -> 1; "google" -> 2; "openai" -> 3; "dkey" -> 4; else -> 9 }
@@ -133,3 +152,7 @@ class Catalog(private val api: OpenCodeApi, private val prefs: Prefs, private va
         return "Select model"
     }
 }
+
+/** True once the provider snapshot actually carries models, not just the early empty warm-up answer. */
+internal fun catalogReady(providers: List<ProviderInfo>): Boolean =
+    providers.isNotEmpty() && providers.any { it.models.isNotEmpty() }
