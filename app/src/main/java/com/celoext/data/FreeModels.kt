@@ -58,6 +58,16 @@ object FreeModels {
             for (k in extra.keys()) patch.put(k, extra.get(k))
         }
         val jsonPatch = com.celoext.api.OcJson.parseToJsonElement(patch.toString()) as kotlinx.serialization.json.JsonObject
+        // Merge into the local config file first. The server's PATCH path can rebuild the document from
+        // its own view and drop providers added earlier; the file merge keeps every provider block.
+        if (!Graph.devices.isRemote) {
+            val why = mergeIntoFile(patch) ?: run {
+                fixConfigPerms()
+                runCatching { Graph.api.disposeAll() }
+                return
+            }
+            if (why != null) logConfigFallback(why)
+        }
         try {
             try {
                 Graph.api.patchGlobalConfig(jsonPatch)
@@ -74,6 +84,10 @@ object FreeModels {
             if (why != null) throw IllegalStateException("Saving the provider config failed: ${e.message ?: e.javaClass.simpleName} (file fallback: $why)")
             runCatching { Graph.api.disposeAll() }
         }
+    }
+
+    private fun logConfigFallback(why: String) {
+        android.util.Log.w("CryndalOC", "provider config file fallback: $why")
     }
 
     /** Opens the mode bits on the config folders. The files are app-owned (native home), so chmod
