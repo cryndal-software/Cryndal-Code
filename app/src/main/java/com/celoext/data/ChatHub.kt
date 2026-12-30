@@ -8,6 +8,7 @@ import com.celoext.api.OpenCodeApi
 import com.celoext.api.PermissionReq
 import com.celoext.api.QuestionReq
 import com.celoext.api.Session
+import com.celoext.api.TimeInfo
 import com.celoext.api.obj
 import com.celoext.api.parsePermission
 import com.celoext.api.parseQuestion
@@ -251,7 +252,9 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
         val p = e.props
         when (e.type) {
             "session.created", "session.updated" -> p.obj("info")?.let { infoObj ->
-                runCatching { parseSession(infoObj) }.getOrNull()?.let(::upsert)
+                runCatching { parseSession(infoObj) }.getOrNull()?.let { patch ->
+                    upsert(mergeSessionUpdate(all.value[patch.id], patch, infoObj, e.directory))
+                }
             }
             "session.deleted" -> p.obj("info")?.str("id")?.let { id -> all.update { it - id }; publish(); saveCache() }
             "session.status" -> {
@@ -512,10 +515,48 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     }
 
     suspend fun createSession(directory: String): Session {
-        val s = api.createSession(directory, permission = permissionRules())
+        val raw = api.createSession(directory, permission = permissionRules())
+        val now = System.currentTimeMillis()
+        // Some server versions return only a stub from POST /api/session. Without the directory the
+        // chat fails the regular-chat filter and stays out of Recents until a restart refreshes it.
+        val s = raw.copy(
+            directory = raw.directory.ifBlank { directory },
+            time = if (raw.time.created == 0L && raw.time.updated == 0L) raw.time.copy(created = now, updated = now) else raw.time,
+        )
         upsert(s)
         return s
     }
+}
+
+/**
+ * Merges a live session event into the list. The server sends partial objects for some events
+ * (session.renamed carries only id and title, session.archived only id and time.archived), so a
+ * full replacement would wipe the directory and timestamps and hide the chat from Recents.
+ */
+internal fun mergeSessionUpdate(old: Session?, patch: Session, raw: JsonObject, eventDir: String?): Session {
+    if (old == null) {
+        return if (patch.directory.isBlank() && !eventDir.isNullOrBlank()) patch.copy(directory = eventDir) else patch
+    }
+    val timeRaw = raw.obj("time")
+    fun hasTime(k: String) = timeRaw?.containsKey(k) == true
+    val time = TimeInfo(
+        created = if (hasTime("created")) patch.time.created else old.time.created,
+        updated = if (hasTime("updated")) patch.time.updated else old.time.updated,
+        completed = if (hasTime("completed")) patch.time.completed else old.time.completed,
+        archived = if (hasTime("archived")) patch.time.archived else old.time.archived,
+    )
+    return old.copy(
+        title = if (raw.containsKey("title")) patch.title else old.title,
+        directory = patch.directory.ifBlank { eventDir?.takeIf { it.isNotBlank() } ?: old.directory },
+        projectID = if (raw.containsKey("projectID")) patch.projectID else old.projectID,
+        parentID = if (raw.containsKey("parentID")) patch.parentID else old.parentID,
+        cost = if (raw.containsKey("cost")) patch.cost else old.cost,
+        tokens = if (raw.containsKey("tokens")) patch.tokens else old.tokens,
+        time = time,
+        agent = if (raw.containsKey("agent")) patch.agent else old.agent,
+        model = if (raw.containsKey("model")) patch.model else old.model,
+        summary = if (raw.containsKey("summary")) patch.summary else old.summary,
+    )
 }
 
 data class RetryInfo(val message: String, val label: String?, val link: String?, val title: String?, val nextAt: Long? = null)
