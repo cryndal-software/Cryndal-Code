@@ -116,12 +116,17 @@ jobs:
 
           Code smarter, anywhere."
 
-          gh release create "$TAG" \
-            "$APK_NAME" \
-            "$APK_NAME.sha256" \
-            --title "$TITLE" \
-            --notes "$NOTES" \
-            --repo "$TARGET_REPO"
+          if gh release view "$TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" "$APK_NAME.sha256" --clobber --repo "$TARGET_REPO"
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --repo "$TARGET_REPO"
+          else
+            gh release create "$TAG" \
+              "$APK_NAME" \
+              "$APK_NAME.sha256" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --repo "$TARGET_REPO"
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
