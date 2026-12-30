@@ -28,7 +28,7 @@ class AttachedFileParseTest {
     @Test fun unescapesAttributeEntities() {
         val note = "<attached-file path=\"/root/uploads/a&amp;b.png\" name=\"a&quot;b.png\" mime=\"image/png\" size=\"1\"/>"
         val f = Attachments.parseAttachedFile(note)!!
-        assertEquals("a&b.png", f.path)
+        assertEquals("/root/uploads/a&b.png", f.path)
         assertEquals("a\"b.png", f.name)
     }
 
