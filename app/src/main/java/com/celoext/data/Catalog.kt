@@ -106,9 +106,17 @@ class Catalog(private val api: OpenCodeApi, private val prefs: Prefs, private va
      */
     suspend fun awaitProvider(id: String, timeoutMs: Long = 12_000): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
+        var seen = false
         while (System.currentTimeMillis() < deadline) {
             refresh()
-            if (provider(id) != null) return true
+            if (provider(id) != null) {
+                // The provider reload is asynchronous: one early snapshot can contain only the
+                // provider just connected. Wait and refresh again so the previous ones come back.
+                if (seen) return true
+                seen = true
+                kotlinx.coroutines.delay(800)
+                continue
+            }
             kotlinx.coroutines.delay(600)
         }
         return provider(id) != null
