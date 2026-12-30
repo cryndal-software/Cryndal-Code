@@ -87,6 +87,13 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                 SettingsRow("Active model", subtitle = modelLabel, icon = Ic.Cpu, chevron = true, onClick = { modelSheet = true })
                 SettingsRow("Agents", subtitle = prefs.agent.replaceFirstChar { it.uppercase() }, icon = Ic.Bot, chevron = true, onClick = { nav.push(Route.Agents) })
                 SettingsRow("Skills", subtitle = "${com.celoext.data.Skills.local().size} skills · type / in chat", icon = Ic.Scroll, chevron = true, onClick = { nav.push(Route.Skills) })
+                SettingsRow(
+                    "Memory",
+                    subtitle = if (prefs.memoryEnabled) "Shelves, facts and rules" else "Off · shelves, facts and rules",
+                    icon = Ic.Scroll,
+                    chevron = true,
+                    onClick = { nav.push(Route.Memory) },
+                )
             }
 
             SectionLabel("Runtime")
